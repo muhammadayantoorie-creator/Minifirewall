@@ -1,6 +1,6 @@
 """Build demo.html: the real MiniFW dashboard page + the real engine running in Pyodide.
 
-Run from anywhere:  python3 /home/user/minifw-page/build_demo.py
+Run from anywhere:  python web/build_demo.py
 """
 import json
 import sys
@@ -15,9 +15,9 @@ from minifw.dashboard import INDEX_HTML  # noqa: E402
 SOURCES = ["minifw/__init__.py", "minifw/packet.py", "minifw/rules.py", "minifw/engine.py",
            "minifw/dashboard.py", "minifw/backends/__init__.py", "minifw/backends/base.py",
            "minifw/backends/simulator.py"]
-bundle = {f: (PROJECT / f).read_text() for f in SOURCES}
-bundle["minifw_web.py"] = (HERE / "py" / "minifw_web.py").read_text()
-bundle["demo_rules.json"] = (PROJECT / "demo" / "demo_rules.json").read_text()
+bundle = {f: (PROJECT / f).read_text(encoding="utf-8") for f in SOURCES}
+bundle["minifw_web.py"] = (HERE / "py" / "minifw_web.py").read_text(encoding="utf-8")
+bundle["demo_rules.json"] = (PROJECT / "demo" / "demo_rules.json").read_text(encoding="utf-8")
 bundle_json = json.dumps(bundle).replace("</", "<\\/")
 
 HEAD = r"""<meta name="claude:search" content="Online demo of the MiniFW firewall dashboard. The real Python firewall engine runs in the browser and filters simulated network traffic; you watch packets being allowed or blocked live, launch a port scan or flood and see alerts and automatic bans, and edit firewall rules. Looks like a dark security operations console.">
@@ -127,5 +127,5 @@ html = INDEX_HTML.replace("<title>MiniFW - Live Firewall Dashboard</title>",
 assert "minifwReady" in html
 html = html.replace("<body>", "<body>" + BODY.replace("__BUNDLE__", bundle_json), 1)
 assert "demo-bar" in html
-(HERE / "demo.html").write_text(html)
+(HERE / "demo.html").write_text(html, encoding="utf-8", newline="\n")
 print("wrote", HERE / "demo.html", len(html), "bytes")
