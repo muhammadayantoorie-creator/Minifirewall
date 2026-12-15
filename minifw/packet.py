@@ -76,7 +76,7 @@ def parse_ipv4(raw: bytes, direction: str = OUT) -> Packet:
     """Decode raw bytes that begin with an IPv4 header."""
     if len(raw) < 20:
         raise PacketParseError("packet shorter than IPv4 header")
-    ver_ihl, _tos, total_len, _ident, _frag, ttl, proto, _csum, src, dst = struct.unpack(
+    ver_ihl, _tos, total_len, _ident, frag, ttl, proto, _csum, src, dst = struct.unpack(
         "!BBHHHBBH4s4s", raw[:20])
     version = ver_ihl >> 4
     if version != 4:
@@ -92,6 +92,11 @@ def parse_ipv4(raw: bytes, direction: str = OUT) -> Packet:
         ttl=ttl,
         direction=direction,
     )
+    if frag & 0x1FFF:
+        # Not the first fragment: these bytes are payload, not a TCP/UDP/ICMP header,
+        # so there are no ports to read. (The low 13 bits are the fragment offset.)
+        pkt.payload_len = max(0, len(raw) - ihl)
+        return pkt
     l4 = raw[ihl:]
     if proto == 6 and len(l4) >= 20:
         sport, dport, _seq, _ack, off_res, flags = struct.unpack("!HHIIBB", l4[:14])

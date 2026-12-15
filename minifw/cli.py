@@ -350,8 +350,8 @@ def watch_rules_file(rs: RuleSet, path: Path, stop: threading.Event, fw: Firewal
             m = path.stat().st_mtime
             if m == last_m:
                 continue
+            new = RuleSet.load(path)     # may fail while the file is half written: retry
             last_m = m
-            new = RuleSet.load(path)
         except Exception:
             continue
         if snap(new.to_dict()) == last_s or snap(new.to_dict()) == snap(rs.to_dict()):
@@ -427,16 +427,18 @@ def cmd_run(a) -> int:
     else:
         fw.subscribe(lambda e: emit(fmt_event(e)) if e.get("type") in ("alert", "info") else None)
 
+    remote = not a.no_dashboard and a.dashboard_host not in ("127.0.0.1", "localhost")
     exclude = () if a.no_dashboard else (a.dashboard_port,)
     backend = None
     try:
         if backend_name == "nfqueue":
             from .backends.nfqueue import NFQueueBackend, cleanup_stale
             backend = NFQueueBackend(fw, queue_num=a.queue_num, interface=a.interface,
-                                     include_loopback=not a.no_loopback, exclude_ports=exclude)
+                                     include_loopback=not a.no_loopback, exclude_ports=exclude,
+                                     remote_dashboard=remote)
         elif backend_name == "windivert":
             from .backends.windivert import WinDivertBackend
-            backend = WinDivertBackend(fw, exclude_ports=exclude)
+            backend = WinDivertBackend(fw, exclude_ports=exclude, remote_dashboard=remote)
         elif backend_name == "gateway":
             from .backends.gateway import GatewayBackend
             backend = GatewayBackend(fw, a.forward or [], bind_host=a.bind)

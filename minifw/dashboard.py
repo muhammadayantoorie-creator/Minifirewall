@@ -98,8 +98,26 @@ def _make_handler(fw):
                 raise RuleError("JSON body must be an object")
             return b
 
+        def _trusted(self) -> bool:
+            """Refuse requests that another website makes through the user's browser."""
+            host = (self.headers.get("Host") or "").strip().lower()
+            origin = (self.headers.get("Origin") or "").strip().lower()
+            if origin and urlparse(origin).netloc != host:
+                return False                     # cross-site request
+            name = urlparse("//" + host).hostname
+            if name in (None, "localhost"):
+                return True
+            try:
+                ipaddress.ip_address(name)       # a foreign name here means DNS rebinding
+                return True
+            except ValueError:
+                return False
+
         def _dispatch(self, fn):
             try:
+                if not self._trusted():
+                    self.close_connection = True
+                    return self._err(403, "request from another website refused")
                 fn()
             except KeyError as e:
                 self._err(404, f"no such rule: {e.args[0] if e.args else ''}")

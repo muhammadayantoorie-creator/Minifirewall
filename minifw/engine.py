@@ -22,11 +22,11 @@ import json
 import threading
 import time
 from collections import deque, defaultdict, Counter
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable, Optional
 
-from .packet import Packet, IN
+from .packet import Packet, IN, OUT
 from .rules import RuleSet, RuleError, parse_net
 
 
@@ -61,7 +61,8 @@ class Firewall:
         self.scan_window = scan_window
         self.conn_timeout = conn_timeout
         self._lock = threading.RLock()
-        self._conns: dict[tuple, float] = {}                 # flow key -> last seen
+        self._conns: dict[tuple, float] = {}                 # flow key (opener's direction) -> last seen
+        self._answered: set = set()                          # flows that got a reply
         self._probes: dict[str, deque] = defaultdict(deque)  # src ip -> (ts, port)
         self._alerted: dict[str, float] = {}
         self.events: deque = deque(maxlen=history)
@@ -164,6 +165,10 @@ class Firewall:
             seen = self._conns.get(self._conn_key(p, reverse=True))
             if seen is not None and now - seen < self.conn_timeout:
                 return None                  # a reply to our own connection, not a new one
+            if p.protocol == "UDP":
+                key = self._conn_key(p)
+                if key in self._answered and now - self._conns.get(key, 0) < self.conn_timeout:
+                    return None              # next datagram of a conversation, not a new one
         q = self._rate[p.src_ip]
         q.append(now)
         while q and now - q[0] > 1.0:
@@ -222,6 +227,7 @@ class Firewall:
                 seen = self._conns.get(key)
                 if seen is not None and now - seen < self.conn_timeout:
                     self._conns[key] = now
+                    self._answered.add(key)
                     decision = Decision("ALLOW", "established connection", None, p, now)
             if decision is None:
                 action, rule = self.ruleset.evaluate(p)
@@ -231,7 +237,10 @@ class Firewall:
                     decision = Decision(action, reason, rule.id, p, now)
                 else:
                     decision = Decision(action, f"default policy ({action})", None, p, now)
-            if decision.allowed and self.stateful and self._opens_state(p):
+            # Only the opener's direction is stored. Its packets are always checked against
+            # the rules, so a new DENY rule also stops connections that are already open.
+            if (decision.allowed and decision.reason != "established connection"
+                    and self.stateful and self._opens_state(p) and self._may_open(p, now)):
                 self._conns[self._conn_key(p)] = now  # entries age out after conn_timeout
             self._account(decision)
             if decision.reason != "established connection" and self._is_new_attempt(p):
@@ -259,6 +268,23 @@ class Firewall:
             return True
         return p.protocol == "ICMP" and p.icmp_type == 8          # only echo-request
 
+    def _may_open(self, p: Packet, now: float) -> bool:
+        """May this packet create or refresh a connection entry?
+
+        A TCP packet in the middle of an unknown connection may be a server's answer.
+        If a rule denies the other direction, trusting it would let the client back in.
+        """
+        if p.protocol != "TCP" or self._is_new_attempt(p):
+            return True
+        if now - self._conns.get(self._conn_key(p), 0) < self.conn_timeout:
+            return True
+        for direction in (IN, OUT):
+            rule = self.ruleset.peek(replace(p, src_ip=p.dst_ip, dst_ip=p.src_ip, src_port=p.dst_port,
+                                             dst_port=p.src_port, direction=direction))
+            if rule is not None and rule.action == "DENY":
+                return False
+        return True
+
     @staticmethod
     def _conn_key(p: Packet, reverse: bool = False) -> tuple:
         if p.protocol == "ICMP":
@@ -270,6 +296,7 @@ class Firewall:
         for k, t in list(self._conns.items()):
             if now - t > self.conn_timeout:
                 del self._conns[k]
+                self._answered.discard(k)
 
     # ------------------------------------------------------------ bookkeeping
     def _account(self, d: Decision):
@@ -371,6 +398,7 @@ class Firewall:
 
     def close(self):
         self._maint_stop.set()
-        if self._log_file:
-            self._log_file.close()
-            self._log_file = None
+        with self._lock:
+            if self._log_file:
+                self._log_file.close()
+                self._log_file = None

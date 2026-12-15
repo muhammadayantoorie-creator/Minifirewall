@@ -61,10 +61,21 @@ def run_backend(monkeypatch, rules, packets):
     return fw, fake
 
 
-def test_filter_excludes_dashboard_port():
+def test_filter_excludes_only_the_local_dashboard():
     f = wd.build_filter((8080,))
     assert f.startswith("ip and (tcp or udp or icmp)")
-    assert "tcp.DstPort == 8080" in f and "udp.SrcPort == 8080" in f
+    assert "not loopback" in f and "tcp.DstPort != 8080" in f
+    assert "outbound" not in f                   # remote port 8080 is still filtered
+    assert "outbound" in wd.build_filter((8080,), remote_dashboard=True)
+    assert wd.build_filter(()) == "ip and (tcp or udp or icmp)"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="needs the real WinDivert library")
+@pytest.mark.parametrize("ports, remote", [((), False), ((8080,), False), ((8080,), True)])
+def test_filter_is_accepted_by_the_real_windivert(ports, remote):
+    pydivert = pytest.importorskip("pydivert")
+    ok, pos, msg = pydivert.WinDivert.check_filter(wd.build_filter(ports, remote))
+    assert ok, f"{msg} at {pos}"
 
 
 def test_allow_reinjects_and_deny_drops(monkeypatch):

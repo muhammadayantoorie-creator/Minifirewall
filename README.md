@@ -63,7 +63,8 @@ Python 3.10+ is required.
 ```powershell
 cd mini-firewall
 pip install pydivert
-python -m pytest -q            # optional: 203 tests should pass (pip install pytest)
+python -m pytest -q            # optional: all tests should pass (pip install pytest)
+python demo/selftest.py        # checks real blocking on this laptop
 ```
 Or just double-click **`run_windows.bat`** (it asks for admin rights and opens the dashboard).
 
@@ -155,10 +156,12 @@ appear under the name). `curl https://facebook.com` and the browser now fail; di
 
 ## Testing
 
-`python -m pytest -q` → **203 tests**. They cover the packet parser and checksums, port/CIDR parsing,
+`python -m pytest -q` → **285 tests**. They cover the packet parser and checksums, port/CIDR parsing,
 every rule field, first-match order, the default policy, rule editing with rollback, save/load,
 stateful TCP/UDP/ICMP tracking, port-scan alerts, logging and the WinDivert packet loop
-(with a simulated driver).
+(with a simulated driver). On Windows the capture filter is also checked by the real WinDivert library.
+
+`python demo/selftest.py` (Windows, as Administrator) blocks and unblocks a real local connection.
 
 End-to-end, verified on Linux with real kernel filtering: blocked ports time out, allowed ports respond, a
 rule toggled in the dashboard takes effect on the next packet, the port scan is detected, and no
@@ -180,5 +183,6 @@ tests/                  pytest suite
 ## Limitations
 
 IPv4 only (IPv6 is passed through untouched). Rules work on L3/L4 headers, with no payload/application inspection.
-The dashboard has no login, so keep it on 127.0.0.1. The Windows backend's packet logic is unit-tested, but the
-WinDivert driver itself can only be exercised on a Windows machine.
+The dashboard has no login, so keep it on 127.0.0.1; it refuses requests coming from other websites.
+With a rule that denies all inbound TCP, a connection that is silent for more than 2 minutes, or that was open before
+MiniFW started, has to reconnect.

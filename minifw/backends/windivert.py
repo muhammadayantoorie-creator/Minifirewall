@@ -8,8 +8,7 @@ re-inject it (DENY: the packet is dropped).
 Requirements: Windows, an *Administrator* terminal, ``pip install pydivert``
 (it bundles the signed WinDivert driver).
 
-NOTE: written against the pydivert API without being run on Windows. It only
-uses WinDivert(filter), open(), recv(), send(), close(), packet.raw and
+It only uses WinDivert(filter), open(), recv(), send(), close(), packet.raw and
 packet.is_inbound, which are stable across pydivert 2.x-4.x.
 """
 from __future__ import annotations
@@ -35,23 +34,34 @@ def is_admin() -> bool:
         return False
 
 
-def build_filter(exclude_ports=(8080,)) -> str:
-    """WinDivert filter: all IPv4 TCP/UDP/ICMP except the dashboard port."""
+def build_filter(exclude_ports=(8080,), remote_dashboard=False) -> str:
+    """WinDivert filter: all IPv4 TCP/UDP/ICMP except traffic of our own dashboard.
+
+    Only localhost traffic is skipped, otherwise a remote attacker could avoid the
+    firewall by using port 8080. With remote_dashboard (dashboard reachable from the
+    LAN), packets to our port and the answers from it are skipped too.
+    WinDivert has no "not ( ... )", so the conditions are written out with and/or.
+    """
     f = "ip and (tcp or udp or icmp)"
     for port in exclude_ports:
-        if port:
-            f += (f" and not (tcp.SrcPort == {int(port)} or tcp.DstPort == {int(port)}"
-                  f" or udp.SrcPort == {int(port)} or udp.DstPort == {int(port)})")
+        if not port:
+            continue
+        n = int(port)
+        f += f" and (not loopback or not tcp or (tcp.SrcPort != {n} and tcp.DstPort != {n}))"
+        if remote_dashboard:
+            f += (f" and (not tcp or ((outbound or tcp.DstPort != {n})"
+                  f" and (inbound or tcp.SrcPort != {n})))")
     return f
 
 
 class WinDivertBackend(Backend):
     name = "windivert"
 
-    def __init__(self, fw, exclude_ports=(8080,), filter_str=None):
+    def __init__(self, fw, exclude_ports=(8080,), filter_str=None,
+                 remote_dashboard=False):
         super().__init__(fw)
         self.exclude_ports = tuple(exclude_ports)
-        self.filter = filter_str or build_filter(self.exclude_ports)
+        self.filter = filter_str or build_filter(self.exclude_ports, remote_dashboard)
         self._w = None
         self.errors = 0
 

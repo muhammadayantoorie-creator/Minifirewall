@@ -260,6 +260,11 @@ class RuleSet:
                     return r.action, r
             return self.default_action, None
 
+    def peek(self, p: Packet) -> Optional[Rule]:
+        """First matching rule, without counting a hit (None = default policy)."""
+        with self._lock:
+            return next((r for r in self.rules if r.matches(p)), None)
+
     # ---- management
     def add(self, rule: Rule, position: Optional[int] = None) -> Rule:
         with self._lock:
@@ -351,7 +356,7 @@ class RuleSet:
             data = self.to_dict()
             for r in data["rules"]:
                 r.pop("resolved", None)          # runtime info, not configuration
-            path.write_text(json.dumps(data, indent=2))
+            path.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
     def _autosave(self):
         if self.path is not None:
@@ -367,4 +372,4 @@ class RuleSet:
     @classmethod
     def load(cls, path) -> "RuleSet":
         path = Path(path)
-        return cls.from_dict(json.loads(path.read_text()), path=path)
+        return cls.from_dict(json.loads(path.read_text(encoding="utf-8-sig")), path=path)

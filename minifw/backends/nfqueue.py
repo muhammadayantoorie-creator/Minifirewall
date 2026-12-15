@@ -58,7 +58,7 @@ class NFQueueBackend(Backend):
     name = "nfqueue"
 
     def __init__(self, fw, queue_num=1, chains=("INPUT", "OUTPUT"), interface=None,
-                 include_loopback=True, exclude_ports=(8080,)):
+                 include_loopback=True, exclude_ports=(8080,), remote_dashboard=False):
         super().__init__(fw)
         for c in chains:
             if c not in CHAIN_FOR:
@@ -68,6 +68,7 @@ class NFQueueBackend(Backend):
         self.interface = interface
         self.include_loopback = include_loopback
         self.exclude_ports = tuple(int(p) for p in exclude_ports if p)
+        self.remote_dashboard = remote_dashboard
         self._queues = {}      # queue number -> (NetfilterQueue, direction)
         self._installed = False
         self.errors = 0
@@ -86,9 +87,12 @@ class NFQueueBackend(Backend):
             _ipt("-N", chain)
             ifopt = "-i" if parent == "INPUT" else "-o"
             for port in self.exclude_ports:
-                for proto in ("tcp", "udp"):
-                    _ipt("-A", chain, "-p", proto, "--sport", str(port), "-j", "RETURN")
-                    _ipt("-A", chain, "-p", proto, "--dport", str(port), "-j", "RETURN")
+                # skip only our own dashboard, not everybody who uses this port number
+                for side in ("--sport", "--dport"):
+                    _ipt("-A", chain, ifopt, "lo", "-p", "tcp", side, str(port), "-j", "RETURN")
+                if self.remote_dashboard:
+                    side = "--dport" if parent == "INPUT" else "--sport"
+                    _ipt("-A", chain, "-p", "tcp", side, str(port), "-j", "RETURN")
             if not self.include_loopback:
                 _ipt("-A", chain, ifopt, "lo", "-j", "RETURN")
             queue_rule = ["-A", chain]
