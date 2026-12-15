@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MiniFW: mini firewall project</title>
+<meta name="claude:search" content="Project page for MiniFW, a working packet-filtering firewall built for a Computer Networks course. It shows the live dashboard, real-traffic test results, how packets are matched against ordered allow/deny rules, flood protection and automatic banning of attackers, and an interactive rule tester where you type a packet and see which rule blocks or allows it. Also known as a packet filter, ACL demo or iptables-style firewall.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1a18);--ink:light-dark(#14201d,#e8efe9);--mute:light-dark(#55625e,#9fb0aa);--line:light-dark(#dfe6e3,#25332f);--card:light-dark(#f4f7f5,#16231f);--green:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--ok:light-dark(#0b7a55,#6fdcaa)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font:14px "JetBrains Mono",ui-monospace,monospace}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;line-height:1.05;margin:0}
+h2{font-size:clamp(26px,3.4vw,36px);margin-bottom:12px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+section{padding:56px 0;border-top:1px solid var(--line)}
+p{max-width:68ch}
+.hero{background:var(--green);color:#fff;padding:40px 0 48px}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:40px;align-items:center}
+.hero h1{font-size:clamp(34px,4.6vw,52px)}
+.hero p{color:var(--lime);font-size:17px}
+.course{color:var(--lime);font-weight:600;margin:0 0 14px;font-size:14px}
+.hero img{width:100%;border-radius:10px;box-shadow:0 20px 50px rgba(0,0,0,.45);display:block}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin-top:28px;border-top:1px solid rgba(230,245,200,.35)}
+.figs div{padding:14px 12px 0 0}
+.figs b{display:block;font:700 34px/1 "Inter Tight",sans-serif;color:#fff}
+.figs span{font-size:13px;color:var(--lime)}
+.links{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
+.links a{color:var(--green);background:var(--lime);padding:11px 16px;border-radius:8px;font-weight:600;text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
+.links a.ghost{background:transparent;color:#fff;border:1px solid rgba(230,245,200,.6)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}
+.ok{color:var(--ok);font-weight:600}.bad{color:var(--coral);font-weight:600}
+.steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;counter-reset:s;margin-top:20px}
+.steps div{background:var(--card);border-radius:10px;padding:14px;font-size:14px;counter-increment:s}
+.steps div::before{content:counter(s);display:block;font:700 22px "Inter Tight",sans-serif;color:var(--coral);margin-bottom:6px}
+.tester{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:28px;margin-top:20px}
+form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;background:var(--card);padding:18px;border-radius:12px;align-content:start}
+label{font-size:13px;color:var(--mute);display:grid;gap:4px}
+input,select{font:16px Inter,sans-serif;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px}
+input:focus,select:focus,button:focus,.preset:focus{outline:3px solid var(--coral);outline-offset:1px}
+.presets{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+.preset{font:600 13px Inter,sans-serif;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:8px 12px;cursor:pointer;min-height:36px}
+.verdict{border-radius:12px;padding:18px 20px;margin-bottom:14px;color:#fff}
+.verdict.allow{background:var(--green)}.verdict.deny{background:#b8321f}
+.verdict b{font:700 30px "Inter Tight",sans-serif;display:block}
+tr.hit td{background:color-mix(in srgb,var(--coral) 16%,transparent)}
+tr.off td{opacity:.5}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;align-items:start}
+.shot img{width:100%;border-radius:10px;border:1px solid var(--line);display:block}
+pre{background:var(--card);padding:16px;border-radius:10px;font-size:14px;line-height:1.5}
+.team{display:flex;flex-wrap:wrap;gap:28px;margin-top:8px}
+.team b{display:block;font:700 20px "Inter Tight",sans-serif}
+footer{padding:28px 0 40px;color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
+@media(max-width:900px){.hero .wrap,.tester,.two{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:repeat(2,minmax(0,1fr))}.figs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}form{grid-template-columns:minmax(0,1fr)}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+
+<header class="hero">
+ <div class="wrap">
+  <div>
+   <p class="course">CS270 Computer Networks · NUTECH · Project #16, Mini Firewall Implementation</p>
+   <h1>MiniFW blocks real network traffic by IP, port and protocol</h1>
+   <p>A working packet-filtering firewall in Python. It takes every IPv4 packet from the operating system's network stack, decodes the headers itself, checks an ordered rule list and then drops or re-injects the packet. Each decision appears live on a dashboard.</p>
+   <div class="figs">
+    <div><b>273</b><span>automated tests passing</span></div>
+    <div><b>3 of 6</b><span>demo services blocked by rule</span></div>
+    <div><b>11</b><span>firewalled ports seen as filtered by a port scan</span></div>
+    <div><b>0</b><span>iptables rules left behind after exit</span></div>
+   </div>
+   <div class="links" id="links">
+    <a href="https://claude.ai/artifact/BuEXNbds34mLSnGreQ8zSp">Open the live dashboard</a>
+    <a class="ghost" href="#try">Try the rule tester</a>
+    <a class="ghost" href="#results">See test results</a>
+   </div>
+  </div>
+  <img src="dashboard.jpg" alt="MiniFW live dashboard during a real kernel-level run: packet feed with allowed and blocked rows, traffic graph, rule table with hit counters">
+ </div>
+</header>
+
+<main>
+<section id="results"><div class="wrap">
+ <h2>Real traffic: blocked services time out, the rest gets through</h2>
+ <p>These results come from MiniFW running on the Linux kernel backend (NFQUEUE) with the demo rule set. The demo servers ran on the same machine and <code>demo/traffic.py</code> sent real connections.</p>
+ <table class="stack">
+  <thead><tr><th>Traffic</th><th>Without firewall</th><th>With MiniFW</th><th>Decided by</th></tr></thead>
+  <tbody id="res"></tbody>
+ </table>
+ <p>A blocked connection <b>times out</b> instead of being refused, because the firewall silently drops the TCP SYN. That is why a port scanner reports these ports as <i>filtered</i>.</p>
+</div></section>
+
+<section><div class="wrap">
+ <h2>Every packet takes the same six steps</h2>
+ <div class="steps">
+  <div>The kernel holds the packet and hands its raw bytes to MiniFW (iptables NFQUEUE on Linux, WinDivert on Windows).</div>
+  <div>Our own parser reads the IP header (protocol, addresses) and the TCP/UDP/ICMP header (ports, flags, ICMP type).</div>
+  <div>If it is a reply to a connection we already allowed, it passes as <b>established</b> (stateful inspection).</div>
+  <div>Otherwise the rules are checked top to bottom. The <b>first match</b> decides and its hit counter goes up.</div>
+  <div>No match → the <b>default policy</b> (ALLOW = blacklist, DENY = whitelist).</div>
+  <div>The verdict goes back to the kernel: re-inject or drop. The event goes to the dashboard, the terminal and the log.</div>
+ </div>
+</div></section>
+
+<section id="try"><div class="wrap">
+ <h2>Try it: which rule decides this packet?</h2>
+ <p>This runs the same first-match logic as <code>rules.py</code> on the demo rule set. Change the packet or pick a preset.</p>
+ <div class="tester">
+  <form id="f">
+   <div class="presets" id="presets"></div>
+   <label>Protocol<select id="proto"><option>TCP</option><option>UDP</option><option>ICMP</option></select></label>
+   <label>Direction<select id="dir"><option>IN</option><option>OUT</option></select></label>
+   <label>Source IP<input id="src" value="8.8.8.8" inputmode="decimal"></label>
+   <label>Destination IP<input id="dst" value="10.4.41.86" inputmode="decimal"></label>
+   <label>Source port<input id="sport" value="40000" inputmode="numeric"></label>
+   <label>Destination port<input id="dport" value="22" inputmode="numeric"></label>
+  </form>
+  <div>
+   <div class="verdict" id="verdict" aria-live="polite"></div>
+   <div class="scroll"><table>
+    <thead><tr><th>#</th><th>Action</th><th>Dir</th><th>Proto</th><th>Source</th><th>Dest port</th><th>Purpose</th></tr></thead>
+    <tbody id="rules"></tbody>
+   </table></div>
+  </div>
+ </div>
+</div></section>
+
+<section><div class="wrap two">
+ <div>
+  <h2>Attackers get banned automatically</h2>
+  <p><b>Port scan:</b> one IP probing 10 or more different ports within 10 seconds raises a PORT_SCAN alert.</p>
+  <p><b>Flood protection:</b> more than 50 new inbound connections per second from one IP are dropped and raise a FLOOD alert. Replies to your own connections never count.</p>
+  <p><b>Auto-ban:</b> after a scan or flood, every packet to or from that IP is dropped for 60 seconds. A live countdown and an Unban button show in the dashboard. Manual bans and a whitelist are available too.</p>
+  <p><b>Block a website by name:</b> a rule can name a host such as facebook.com. It is resolved with DNS to its IP addresses and refreshed every 5 minutes.</p>
+  <p>On real traffic, a flood of 300 connections got 49 through before the limit kicked in. After that, all 5 services timed out until the ban was removed.</p>
+  <p>Rules can be added, reordered, switched on and off or deleted from the dashboard while the firewall runs. The next packet already follows the new rule. The "Test a packet" panel dry-runs a packet without touching any counters.</p>
+  <h2 style="margin-top:32px">Four ways to run it</h2>
+  <table class="stack">
+   <thead><tr><th>Backend</th><th>Runs on</th><th>Use</th></tr></thead>
+   <tbody id="backends"></tbody>
+  </table>
+ </div>
+ <div class="shot"><img src="dashboard-protection.jpg" alt="Dashboard right after a flood: FLOOD and AUTO-BAN alerts, the banned IP with a countdown, BANNED rows in the feed, and the Protection settings panel"></div>
+</div></section>
+
+<section><div class="wrap two">
+ <div>
+  <h2>Run the demo</h2>
+  <p>On Windows, use terminals opened with <b>Run as administrator</b>, or double-click <code>run_windows.bat</code>. Then open http://127.0.0.1:8080.</p>
+<pre>pip install pydivert                 # Windows (Linux: netfilterqueue)
+python demo/servers.py               # terminal 1: SSH, Telnet, SMB, web, UDP
+python -m minifw run --auto --rules demo/demo_rules.json   # terminal 2
+python demo/traffic.py --ping        # terminal 3: real traffic
+python demo/traffic.py --scan        # port scan → alert
+python demo/traffic.py --flood       # flood → auto-ban
+python -m pytest -q                  # 273 tests</pre>
+ </div>
+ <div>
+  <h2>Team</h2>
+  <div class="team">
+   <div><b>Muhammad Ayan</b></div>
+   <div><b>Waqar Ahmed</b></div>
+  </div>
+  <p>BS AI 2025 (B) · Instructor: Samra Naseer · Fall 2026</p>
+  <p>Limits: IPv4 only, header-level filtering only (no payload inspection), and the dashboard listens only on 127.0.0.1. The Windows backend's packet logic is unit-tested with a simulated driver.</p>
+ </div>
+</div></section>
+</main>
+
+<footer><div class="wrap">MiniFW 1.0 · CS270 Computer Networks semester project, National University of Technology</div></footer>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const results=[
+ ['HTTP GET :8000','SUCCESS','SUCCESS','default policy (ALLOW)'],
+ ['TCP SSH :2222','SUCCESS','TIMEOUT, dropped','rule ssh-other'],
+ ['TCP Telnet :2323','SUCCESS','TIMEOUT, dropped','rule telnet'],
+ ['TCP SMB :4445','SUCCESS','TIMEOUT, dropped','rule smb'],
+ ['UDP query :5353','SUCCESS','SUCCESS','allowed; reply passes as established'],
+ ['Ping','SUCCESS','SUCCESS','rule ping-in is off'],
+ ['Ping after switching ping-in on in the dashboard','SUCCESS','TIMEOUT, dropped','rule ping-in'],
+ ['TCP scan of ports 1–1024','all answer','11 ports filtered + PORT_SCAN alert','scan detector'],
+];
+document.getElementById('res').innerHTML=results.map(r=>`<tr><td>${esc(r[0])}</td><td class="ok">${esc(r[1])}</td><td class="${/TIMEOUT|filtered/.test(r[2])?'bad':'ok'}">${esc(r[2])}</td><td>${esc(r[3])}</td></tr>`).join('');
+
+const backends=[['nfqueue','Linux, root','real kernel-level filtering'],['windivert','Windows 10/11, Administrator','real kernel-level filtering'],['gateway','any OS, no admin','firewall in front of a server for a two-laptop LAN demo'],['sim','any OS, no admin','replay an attack scenario or a Wireshark .pcap']];
+document.getElementById('backends').innerHTML=backends.map(b=>`<tr><td><code>${b[0]}</code></td><td>${b[1]}</td><td>${b[2]}</td></tr>`).join('');
+
+const rules=[
+ {id:'telnet',a:'DENY',d:'ANY',p:'TCP',src:'any',dp:'23,2323',why:'Block Telnet (plain-text passwords)',on:true},
+ {id:'ssh-lan',a:'ALLOW',d:'IN',p:'TCP',src:'192.168.0.0/16',dp:'22,2222',why:'Allow SSH only from the LAN',on:true},
+ {id:'ssh-other',a:'DENY',d:'IN',p:'TCP',src:'any',dp:'22,2222',why:'Block SSH from everywhere else',on:true},
+ {id:'smb',a:'DENY',d:'IN',p:'TCP',src:'any',dp:'135-139,445,4445',why:'Block SMB/NetBIOS (worm vector)',on:true},
+ {id:'blocked-host',a:'DENY',d:'ANY',p:'ANY',src:'203.0.113.66',dp:'any',why:'Blacklisted attacker IP',on:true},
+ {id:'ping-in',a:'DENY',d:'IN',p:'ICMP',src:'any',dp:'any',why:'Hide from ping (off in the demo)',on:false},
+];
+const ip2n=s=>{const p=s.trim().split('.').map(Number);return p.length===4&&p.every(x=>Number.isInteger(x)&&x>=0&&x<=255)?((p[0]<<24)>>>0)+(p[1]<<16)+(p[2]<<8)+p[3]:null};
+const inNet=(ip,spec)=>{if(spec==='any')return true;const [base,bits='32']=spec.split('/');const m=bits==='0'?0:(~0<<(32-bits))>>>0;return ((ip&m)>>>0)===((ip2n(base)&m)>>>0)};
+const inPorts=(port,spec)=>spec==='any'||(port!=null&&spec.split(',').some(r=>{const [lo,hi=lo]=r.split('-').map(Number);return port>=lo&&port<=hi}));
+const presets=[
+ ['SSH from internet',{proto:'TCP',dir:'IN',src:'8.8.8.8',dport:'22'}],
+ ['SSH from LAN',{proto:'TCP',dir:'IN',src:'192.168.1.50',dport:'22'}],
+ ['Telnet out',{proto:'TCP',dir:'OUT',src:'10.4.41.86',dst:'93.184.216.34',dport:'23'}],
+ ['SMB worm',{proto:'TCP',dir:'IN',src:'45.33.1.2',dport:'445'}],
+ ['Web browsing',{proto:'TCP',dir:'OUT',src:'10.4.41.86',dst:'93.184.216.34',dport:'443'}],
+ ['Attacker IP',{proto:'UDP',dir:'IN',src:'203.0.113.66',dport:'53'}],
+ ['Ping in',{proto:'ICMP',dir:'IN',src:'1.2.3.4'}],
+];
+const $=id=>document.getElementById(id);
+$('presets').innerHTML=presets.map((p,i)=>`<button type="button" class="preset" data-i="${i}">${esc(p[0])}</button>`).join('');
+$('presets').addEventListener('click',e=>{const b=e.target.closest('.preset');if(!b)return;const v=presets[b.dataset.i][1];
+ $('proto').value=v.proto;$('dir').value=v.dir;$('src').value=v.src;$('dst').value=v.dst||'10.4.41.86';$('sport').value='40000';$('dport').value=v.dport||'';check()});
+function check(){
+ const proto=$('proto').value,dir=$('dir').value,src=ip2n($('src').value),dst=ip2n($('dst').value);
+ const icmp=proto==='ICMP';$('sport').disabled=$('dport').disabled=icmp;
+ const dp=icmp?null:parseInt($('dport').value,10);
+ let hit=-1,msg;
+ if(src===null||dst===null){msg=['','Enter valid IPv4 addresses','e.g. 192.168.1.50']}
+ else if(!icmp&&!(dp>=0&&dp<=65535)){msg=['','Enter a port from 0 to 65535','']}
+ else{
+  hit=rules.findIndex(r=>r.on&&(r.d==='ANY'||r.d===dir)&&(r.p==='ANY'||r.p===proto)&&inNet(src,r.src)&&inPorts(icmp?null:dp,icmp?'any':r.dp)&&(!icmp||r.dp==='any'));
+  msg=hit<0?['ALLOW','ALLOWED','No rule matched, so the default policy (ALLOW) applies.']:[rules[hit].a,rules[hit].a==='ALLOW'?'ALLOWED':'BLOCKED',`Rule #${hit+1} "${rules[hit].id}" matched first: ${rules[hit].why}.`];
+ }
+ const v=$('verdict');v.className='verdict '+(msg[0]==='DENY'?'deny':'allow');
+ v.innerHTML=`<b>${esc(msg[1])}</b>${esc(msg[2])}`;
+ $('rules').innerHTML=rules.map((r,i)=>`<tr class="${i===hit?'hit':''} ${r.on?'':'off'}"><td>${i+1}</td><td class="${r.a==='DENY'?'bad':'ok'}">${r.a}</td><td>${r.d}</td><td>${r.p}</td><td>${esc(r.src)}</td><td>${esc(r.dp)}</td><td>${esc(r.why)}${r.on?'':' (disabled)'}</td></tr>`).join('');
+}
+$('f').addEventListener('input',check);$('f').addEventListener('submit',e=>e.preventDefault());
+check();
+}
+</script>
+</body>
+</html>
