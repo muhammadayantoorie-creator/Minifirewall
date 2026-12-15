@@ -1,0 +1,5 @@
+# Core, dashboard, gateway and simulator need only the Python standard library.
+pydivert>=2.1; sys_platform == "win32"          # Windows kernel backend (run as Administrator)
+netfilterqueue>=1.1; sys_platform == "linux"    # Linux kernel backend (needs libnetfilter-queue-dev)
+scapy>=2.5                                      # optional: replay .pcap files in sim mode
+pytest>=7                                       # tests

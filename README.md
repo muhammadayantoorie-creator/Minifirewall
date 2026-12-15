@@ -1,0 +1,184 @@
+# MiniFW — Mini Firewall Implementation
+
+**CS270 Computer Networks · NUTECH · Project #16 (CN Project Selection B)**
+Muhammad Ayan · Waqar Ahmed
+
+> *Create rules to allow or block network traffic based on IP addresses and ports.*
+> Concepts: packet filtering, ports, protocols.
+
+MiniFW is a working packet-filtering firewall. It hooks into the operating system's network
+stack, so every real IPv4 packet (TCP, UDP, ICMP) going in or out of the computer is:
+
+1. **captured from the kernel** (Linux NFQUEUE / Windows WinDivert),
+2. **decoded byte by byte** from the raw IP header (our own parser: IHL, protocol number, ports, TCP flags),
+3. **matched against an ordered rule list** (first match wins, otherwise the default policy),
+4. **re-injected (ALLOW) or dropped (DENY)**, so blocked traffic really never arrives,
+5. **shown live** on a web dashboard and in the terminal, and written to a log file.
+
+![dashboard during real kernel-level filtering](docs/screenshots/dashboard-live.png)
+
+## Features
+
+| Feature | What it does |
+|---|---|
+| Rule matching | Action (ALLOW/DENY), direction (IN/OUT/ANY), protocol (TCP/UDP/ICMP/ANY), source/destination **IP or CIDR subnet**, source/destination **port, range or list** (`22`, `1000-2000`, `135-139,445`) |
+| First-match + default policy | Rules are checked top to bottom like Cisco ACLs / iptables; default ALLOW (blacklist) or DENY (whitelist) |
+| Stateful inspection | Replies to connections we started (TCP, UDP, ping echo-reply) are allowed back in automatically — "established connection" |
+| Port-scan detection | One source probing ≥10 different ports in 10 s raises a **PORT_SCAN alert** (and an auto-ban) |
+| Flood protection | Rate limit on **new inbound connections per second per source**; excess is dropped and raises a **FLOOD alert** |
+| Auto-ban | A source that scans or floods is blocked **completely** (both directions) for N seconds, with a live countdown and one-click Unban; **manual bans** and a **whitelist** too |
+| Website blocking by name | A rule's source/destination can be a host name (`facebook.com`), resolved to IPs via DNS |
+| Live dashboard | Packet feed, packets/sec graph, KPIs, alerts, top blocked IPs/ports, rule editor, "test a packet" dry run — http://127.0.0.1:8080 |
+| Live rule changes | Edit rules in the dashboard **or** with the CLI in another terminal — the running firewall reloads them within 1 s |
+| Logging | Every verdict written as JSON lines to `logs/firewall.jsonl` |
+| Fail-safe | Unparseable packet → allowed and noted; if MiniFW crashes, Linux bypasses the queue so the network is not cut |
+
+## Architecture
+
+```
+            ┌──────────────── Operating-system network stack ────────────────┐
+ packet ──▶ │ iptables NFQUEUE (Linux)  /  WinDivert driver (Windows)         │ ──▶ delivered
+            └───────────────┬────────────────────────────────────▲───────────┘
+                    raw bytes│                       ALLOW: re-inject / DENY: drop
+                            ▼                                    │
+                  packet.py  parse_ipv4()  ──▶  engine.py  Firewall.inspect()
+                  (IP/TCP/UDP/ICMP headers)      ├─ stateful connection table
+                                                 ├─ rules.py RuleSet.evaluate()  (first match)
+                                                 ├─ port-scan detector, statistics
+                                                 └─ events ──▶ dashboard.py (live SSE) · terminal · log file
+```
+
+| Backend | OS | Needs admin | Use it for |
+|---|---|---|---|
+| `nfqueue` | Linux | root | real kernel-level filtering of all traffic |
+| `windivert` | Windows 10/11 | Administrator | real kernel-level filtering of all traffic |
+| `gateway` | any | no | firewall *in front of* a server: other laptops connect through it (LAN demo) |
+| `sim` | any | no | replay a built-in attack scenario or a Wireshark `.pcap` through the engine |
+
+## Install
+
+Python 3.10+ is required.
+
+**Windows (demo laptop)** — open PowerShell **as Administrator**:
+```powershell
+cd mini-firewall
+pip install pydivert
+python -m pytest -q            # optional: 203 tests should pass (pip install pytest)
+```
+Or just double-click **`run_windows.bat`** (it asks for admin rights and opens the dashboard).
+
+**Linux**:
+```bash
+sudo apt install libnetfilter-queue-dev && pip install netfilterqueue
+sudo python3 -m minifw run --backend nfqueue --rules demo/demo_rules.json
+```
+
+## Usage
+
+```bash
+python -m minifw run --auto --rules demo/demo_rules.json        # pick the real backend for this OS
+python -m minifw rules list --rules demo/demo_rules.json
+python -m minifw rules add  --rules demo/demo_rules.json --action DENY --proto TCP --dst-port 8000 --desc "Block web server"
+python -m minifw rules disable ID | enable ID | remove ID | move ID POS | default DENY
+python -m minifw check --proto TCP --src 8.8.8.8 --dst 10.0.0.1 --dst-port 22 --dir IN   # dry run
+python -m minifw logs --tail 20 --follow
+python -m minifw protect --rules demo/demo_rules.json                      # show protection settings
+python -m minifw protect --auto-ban on --ban-seconds 120 --rate-limit 50 --whitelist "192.168.1.5,10.0.0.0/24"
+python -m minifw bans | ban 203.0.113.9 --seconds 300 --reason "bad guy" | unban 203.0.113.9   # talk to the running firewall
+python -m minifw rules add --rules demo/demo_rules.json --action DENY --dst facebook.com --desc "no facebook"
+```
+`bans`/`ban`/`unban` use the dashboard API of the running firewall (`--url http://127.0.0.1:8080`);
+`protect` edits the rules file, which the running firewall reloads within 1 s.
+
+Gateway (no admin): `python -m minifw run --backend gateway --bind 0.0.0.0 --forward 9000:127.0.0.1:8000`
+Simulation / pcap: `python -m minifw run --backend sim` · `python -m minifw run --backend sim --pcap capture.pcap --local-net 10.4.0.0/16`
+
+## Protection: flood, auto-ban, bans, website blocking
+
+Settings live in the `"protection"` block of the rules file (editable in the dashboard's **Protection** panel or with `minifw protect`):
+
+| Setting | Meaning |
+|---|---|
+| `rate_limit` | max **new inbound connections/s per source IP** (TCP SYN, UDP datagram, ping request); `0` = off. Extra packets are dropped with reason *rate limit* and a **FLOOD** alert is raised |
+| `auto_ban` / `ban_seconds` | on a **PORT_SCAN** or **FLOOD**, ban the source for N seconds: **all** packets from/to it are dropped (reason *banned ... N s left*) and an **AUTO_BAN** alert appears |
+| `whitelist` | IPs/CIDRs never rate-limited or auto-banned (put your admin/LAN addresses here) |
+
+The **Banned IPs** panel shows each ban with reason, auto/manual badge and a live countdown; **Unban** removes it at once.
+Bans can also be set by hand (dashboard form or `minifw ban IP`). The dashboard port itself is never filtered, so you can always unban.
+The *Test a packet* dry run reports when an address is banned (without touching counters or bans).
+
+**Blocking a website by name:** a rule's source/destination may be a host name, e.g. `DENY OUT dst=facebook.com`
+(demo rule `block-site`, disabled by default). MiniFW resolves the name to IPv4 addresses via DNS (outside the packet path), shows them
+under the name in the rules table, and refreshes them every 5 minutes. Limitations: it is **DNS-based**, so sites behind CDNs rotate
+IPs and big HTTPS sites use many addresses (some may be missed until the next refresh); a browser using DoH/QUIC, a VPN or a cached
+connection can bypass it; IPv6 and the packet payload (SNI) are not inspected. It is blocking by *address*, not by content.
+
+## Live demo for the instructor (≈5 minutes)
+
+Use three terminals (on Windows: all **Run as administrator**), in the project folder.
+
+| # | Terminal | Command |
+|---|---|---|
+| 1 | Protected servers | `python demo/servers.py` — fake SSH 2222, Telnet 2323, SMB 4445, web 8000, UDP 5353 |
+| 2 | Firewall | `python -m minifw run --auto --rules demo/demo_rules.json`, then open **http://127.0.0.1:8080** |
+| 3 | Traffic | `python demo/traffic.py --ping` |
+
+**Step 1 — without the firewall** (skip terminal 2): `traffic.py` shows every service **SUCCESS**.
+
+**Step 2 — firewall on:** run `traffic.py --ping` again:
+```
+ICMP echo (ping)   127.0.0.1        SUCCESS
+HTTP GET /         127.0.0.1:8000   SUCCESS        ← allowed by default policy
+TCP fake SSH       127.0.0.1:2222   TIMEOUT        ← rule ssh-other
+TCP fake Telnet    127.0.0.1:2323   TIMEOUT        ← rule telnet
+TCP fake SMB       127.0.0.1:4445   TIMEOUT        ← rule smb
+UDP query (echo)   127.0.0.1:5353   SUCCESS
+```
+The red rows appear live in the dashboard with the rule that dropped them, and the *hits* counters go up.
+
+**Step 3 — change a rule live:** in the dashboard, switch on **"Hide from ping"** → `traffic.py --ping` now shows ping **TIMEOUT**. Switch it off → SUCCESS again. Add a rule `DENY TCP dst-port 8000` → the web page stops loading.
+
+**Step 4 — attack detection:** `python demo/traffic.py --scan` scans ports 1–1024 → the dashboard shows a yellow **PORT_SCAN alert**, and the scanner reports the firewalled ports as *filtered*.
+
+**Step 4b — flood and auto-ban:** `python demo/traffic.py --flood` opens ~300 TCP connections in 2 s. The rate limit lets ~50
+through and drops the rest (red *RATE LIMIT* rows), the dashboard shows an orange **FLOOD** alert, then a red **AUTO_BAN** alert and the
+address appears in **Banned IPs** with a countdown. Now a normal `traffic.py` round is *entirely* TIMEOUT ("banned? check dashboard"), and the feed
+shows *banned 127.0.0.1 (flood, 41s left)*. Click **Unban** (or `python -m minifw unban 127.0.0.1`) and traffic works again.
+(Set the rate limit to 0 in the Protection panel and the same flood passes untouched.)
+
+**Step 4c — block a website by name** (laptop with internet): enable the rule **block-site** in the dashboard (`facebook.com`, the resolved IPs
+appear under the name). `curl https://facebook.com` and the browser now fail; disable it and they work.
+
+**Step 5 — Ctrl+C** in terminal 2: MiniFW prints a summary table (hits per rule, per protocol, top blocked) and removes itself from the network stack.
+
+**Two-laptop variant (most convincing):** put both laptops on the same phone hotspot (campus Wi-Fi may isolate clients). Laptop A runs `servers.py --host 0.0.0.0` and MiniFW. Laptop B runs `python demo/traffic.py --target <A's IP>`. Add `DENY IN ANY src=<B's IP>` and B is cut off instantly. (Windows Defender Firewall on A must allow Python inbound.)
+
+## Testing
+
+`python -m pytest -q` → **203 tests**. They cover the packet parser and checksums, port/CIDR parsing,
+every rule field, first-match order, the default policy, rule editing with rollback, save/load,
+stateful TCP/UDP/ICMP tracking, port-scan alerts, logging and the WinDivert packet loop
+(with a simulated driver).
+
+End-to-end, verified on Linux with real kernel filtering: blocked ports time out, allowed ports respond, a
+rule toggled in the dashboard takes effect on the next packet, the port scan is detected, and no
+iptables rules are left after exit.
+
+## Project layout
+
+```
+minifw/packet.py        raw IPv4/TCP/UDP/ICMP header parser + packet builder
+minifw/rules.py         Rule / RuleSet: matching, ordering, JSON persistence
+minifw/engine.py        Firewall: verdicts, stateful table, scan detection, stats, events
+minifw/dashboard.py     live web dashboard (stdlib only, Server-Sent Events)
+minifw/cli.py           python -m minifw ...
+minifw/backends/        nfqueue.py · windivert.py · gateway.py · simulator.py
+demo/                   servers.py · traffic.py · demo_rules.json
+tests/                  pytest suite
+```
+
+## Limitations
+
+IPv4 only (IPv6 is passed through untouched). Rules work on L3/L4 headers, with no payload/application inspection.
+The dashboard has no login, so keep it on 127.0.0.1. The Windows backend's packet logic is unit-tested, but the
+WinDivert driver itself can only be exercised on a Windows machine.

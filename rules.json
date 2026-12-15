@@ -1,0 +1,17 @@
+{
+  "default_action": "ALLOW",
+  "rules": [
+    {"id": "telnet", "action": "DENY", "direction": "ANY", "protocol": "TCP", "src": "any", "dst": "any",
+     "src_port": "any", "dst_port": "23", "description": "Block Telnet (insecure, plain-text)", "enabled": true},
+    {"id": "ssh-lan", "action": "ALLOW", "direction": "IN", "protocol": "TCP", "src": "192.168.0.0/16", "dst": "any",
+     "src_port": "any", "dst_port": "22", "description": "Allow SSH only from the LAN", "enabled": true},
+    {"id": "ssh-other", "action": "DENY", "direction": "IN", "protocol": "TCP", "src": "any", "dst": "any",
+     "src_port": "any", "dst_port": "22", "description": "Block SSH from everywhere else", "enabled": true},
+    {"id": "smb", "action": "DENY", "direction": "IN", "protocol": "TCP", "src": "any", "dst": "any",
+     "src_port": "any", "dst_port": "135-139,445", "description": "Block Windows SMB/NetBIOS (worm vector)", "enabled": true},
+    {"id": "blocked-host", "action": "DENY", "direction": "ANY", "protocol": "ANY", "src": "203.0.113.66", "dst": "any",
+     "src_port": "any", "dst_port": "any", "description": "Blacklisted attacker IP", "enabled": true},
+    {"id": "ping-in", "action": "DENY", "direction": "IN", "protocol": "ICMP", "src": "any", "dst": "any",
+     "src_port": "any", "dst_port": "any", "description": "Hide from ping sweeps", "enabled": false}
+  ]
+}
