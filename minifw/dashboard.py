@@ -117,6 +117,7 @@ def _make_handler(fw):
             try:
                 if not self._trusted():
                     self.close_connection = True
+                    self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 65536))
                     return self._err(403, "request from another website refused")
                 fn()
             except KeyError as e:

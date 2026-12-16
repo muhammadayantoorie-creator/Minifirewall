@@ -55,6 +55,13 @@ stack, so every real IPv4 packet (TCP, UDP, ICMP) going in or out of the compute
 | `gateway` | any | no | firewall *in front of* a server: other laptops connect through it (LAN demo) |
 | `sim` | any | no | replay a built-in attack scenario or a Wireshark `.pcap` through the engine |
 
+## Desktop app (Windows)
+
+`desktop\build_windows.bat` builds **`dist\MiniFW\MiniFW.exe`**: the dashboard in its own window, with the buttons
+**Normal traffic**, **Port scan**, **Flood attack** and **Reset**. Choose *Yes* when Windows asks for Administrator
+rights to filter real traffic; otherwise the app runs a clearly marked simulation. Copy the whole `dist\MiniFW`
+folder, not only the .exe. Without building: `pip install pywebview pydivert`, then `python -m minifw.desktop`.
+
 ## Install
 
 Python 3.10+ is required.
@@ -120,7 +127,7 @@ Use three terminals (on Windows: all **Run as administrator**), in the project f
 
 | # | Terminal | Command |
 |---|---|---|
-| 1 | Protected servers | `python demo/servers.py` — fake SSH 2222, Telnet 2323, SMB 4445, web 8000, UDP 5353 |
+| 1 | Protected servers | `python demo/servers.py` — fake SSH 2222, Telnet 2323, SMB 4445, web 8000, UDP 5454 |
 | 2 | Firewall | `python -m minifw run --auto --rules demo/demo_rules.json`, then open **http://127.0.0.1:8080** |
 | 3 | Traffic | `python demo/traffic.py --ping` |
 
@@ -133,7 +140,7 @@ HTTP GET /         127.0.0.1:8000   SUCCESS        ← allowed by default policy
 TCP fake SSH       127.0.0.1:2222   TIMEOUT        ← rule ssh-other
 TCP fake Telnet    127.0.0.1:2323   TIMEOUT        ← rule telnet
 TCP fake SMB       127.0.0.1:4445   TIMEOUT        ← rule smb
-UDP query (echo)   127.0.0.1:5353   SUCCESS
+UDP query (echo)   127.0.0.1:5454   SUCCESS
 ```
 The red rows appear live in the dashboard with the rule that dropped them, and the *hits* counters go up.
 
@@ -156,7 +163,7 @@ appear under the name). `curl https://facebook.com` and the browser now fail; di
 
 ## Testing
 
-`python -m pytest -q` → **285 tests**. They cover the packet parser and checksums, port/CIDR parsing,
+`python -m pytest -q` → **290 tests**. They cover the packet parser and checksums, port/CIDR parsing,
 every rule field, first-match order, the default policy, rule editing with rollback, save/load,
 stateful TCP/UDP/ICMP tracking, port-scan alerts, logging and the WinDivert packet loop
 (with a simulated driver). On Windows the capture filter is also checked by the real WinDivert library.
@@ -175,6 +182,7 @@ minifw/rules.py         Rule / RuleSet: matching, ordering, JSON persistence
 minifw/engine.py        Firewall: verdicts, stateful table, scan detection, stats, events
 minifw/dashboard.py     live web dashboard (stdlib only, Server-Sent Events)
 minifw/cli.py           python -m minifw ...
+minifw/desktop.py       desktop app (window + demo buttons); desktop/ has the build script
 minifw/backends/        nfqueue.py · windivert.py · gateway.py · simulator.py
 demo/                   servers.py · traffic.py · demo_rules.json
 tests/                  pytest suite

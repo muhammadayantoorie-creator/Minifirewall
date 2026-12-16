@@ -7,7 +7,7 @@ Starts, on one host (default 127.0.0.1):
     TCP 2323  fake Telnet  sends a login banner, then echoes
     TCP 4445  fake SMB     sends an SMB-style banner, then echoes
     TCP 8000  HTTP         answers any GET with "Hello from protected server"
-    UDP 5353  UDP echo     returns every datagram it receives
+    UDP 5454  UDP echo     returns every datagram it receives
 
 Every incoming connection or datagram is printed with a timestamp.
 Press Ctrl+C to stop everything.
@@ -29,7 +29,7 @@ SSH_PORT = 2222
 TELNET_PORT = 2323
 SMB_PORT = 4445
 HTTP_PORT = 8000
-UDP_PORT = 5353
+UDP_PORT = 5454
 
 HTTP_BODY = (b"<html><head><title>Protected server</title></head>"
              b"<body><h1>Hello from protected server</h1></body></html>\n")

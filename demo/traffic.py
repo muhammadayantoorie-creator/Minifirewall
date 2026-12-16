@@ -32,7 +32,7 @@ SSH_PORT = 2222
 TELNET_PORT = 2323
 SMB_PORT = 4445
 HTTP_PORT = 8000
-UDP_PORT = 5353
+UDP_PORT = 5454
 
 DEMO_TCP_PORTS = {
     SSH_PORT: "fake SSH",
@@ -141,7 +141,7 @@ def os_ping(host: str) -> Result:
     t0 = time.perf_counter()
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace",
-                              timeout=15)
+                              timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except subprocess.TimeoutExpired:
         return Result(name, host, "TIMEOUT", ms_since(t0), "no reply (ping timed out)")
     except FileNotFoundError:
