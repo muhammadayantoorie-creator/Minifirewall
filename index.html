@@ -68,7 +68,7 @@ footer{padding:28px 0 40px;color:var(--mute);font-size:14px;border-top:1px solid
    <h1>MiniFW blocks real network traffic by IP, port and protocol</h1>
    <p>A working packet-filtering firewall in Python. It takes every IPv4 packet from the operating system's network stack, decodes the headers itself, checks an ordered rule list and then drops or re-injects the packet. Each decision appears live on a dashboard.</p>
    <div class="figs">
-    <div><b>285</b><span>automated tests passing</span></div>
+    <div><b>290</b><span>automated tests passing</span></div>
     <div><b>3 of 6</b><span>demo services blocked by rule</span></div>
     <div><b>11</b><span>firewalled ports seen as filtered by a port scan</span></div>
     <div><b>0</b><span>iptables rules left behind after exit</span></div>
@@ -157,7 +157,7 @@ python -m minifw run --auto --rules demo/demo_rules.json   # terminal 2
 python demo/traffic.py --ping        # terminal 3: real traffic
 python demo/traffic.py --scan        # port scan → alert
 python demo/traffic.py --flood       # flood → auto-ban
-python -m pytest -q                  # 285 tests</pre>
+python -m pytest -q                  # 290 tests</pre>
  </div>
  <div>
   <h2>Team</h2>
@@ -181,7 +181,7 @@ const results=[
  ['TCP SSH :2222','SUCCESS','TIMEOUT, dropped','rule ssh-other'],
  ['TCP Telnet :2323','SUCCESS','TIMEOUT, dropped','rule telnet'],
  ['TCP SMB :4445','SUCCESS','TIMEOUT, dropped','rule smb'],
- ['UDP query :5353','SUCCESS','SUCCESS','allowed; reply passes as established'],
+ ['UDP query :5454','SUCCESS','SUCCESS','allowed; reply passes as established'],
  ['Ping','SUCCESS','SUCCESS','rule ping-in is off'],
  ['Ping after switching ping-in on in the dashboard','SUCCESS','TIMEOUT, dropped','rule ping-in'],
  ['TCP scan of ports 1–1024','all answer','11 ports filtered + PORT_SCAN alert','scan detector'],
