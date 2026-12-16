@@ -384,15 +384,15 @@ INDEX_HTML = r"""<!DOCTYPE html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MiniFW - Live Firewall Dashboard</title>
 <style>
-:root{--bg:#0a0e16;--p:#111826;--p2:#0e1420;--bd:#1f2b40;--tx:#e3e9f4;--mut:#8493ad;--dim:#5a6a86;
---ok:#7ff0b4;--okd:#2fb57a;--bad:#ff5c70;--badd:#a4222f;--acc:#59c8f5;--warn:#ffc857;
+:root{--bg:#061a18;--p:#0d2926;--p2:#0a2220;--bd:#24504a;--tx:#f4f8ec;--mut:#b4ccc3;--dim:#8fada4;
+--ok:#6ff0ae;--okd:#35b87c;--bad:#ff7262;--badd:#b53a2e;--acc:#86d3f7;--warn:#ffd166;
 --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",Menlo,monospace;
 --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
 *{box-sizing:border-box}
 html{color-scheme:dark}
-body{margin:0;background:radial-gradient(1200px 500px at 70% -10%,#13203a 0,transparent 60%),var(--bg);color:var(--tx);font:13px/1.4 var(--sans);-webkit-font-smoothing:antialiased}
+body{margin:0;background:radial-gradient(1200px 500px at 70% -10%,#11453e 0,transparent 60%),var(--bg);color:var(--tx);font:13px/1.4 var(--sans);-webkit-font-smoothing:antialiased}
 button,input,select{font:inherit;color:inherit}
-header{display:flex;align-items:center;gap:18px;padding:10px 20px;border-bottom:1px solid var(--bd);background:#0b111dd9;position:sticky;top:0;z-index:20;backdrop-filter:blur(8px)}
+header{display:flex;align-items:center;gap:18px;padding:10px 20px;border-bottom:1px solid var(--bd);background:#071f1cd9;position:sticky;top:0;z-index:20;backdrop-filter:blur(8px)}
 .logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px;letter-spacing:.3px}
 .logo svg{width:26px;height:26px}
 .logo small{font-weight:500;font-size:11px;color:var(--mut);letter-spacing:1.5px;text-transform:uppercase;margin-left:2px}
@@ -404,12 +404,12 @@ header{display:flex;align-items:center;gap:18px;padding:10px 20px;border-bottom:
 .dot{width:9px;height:9px;border-radius:50%;background:var(--bad)}
 .live.on{color:var(--ok)} .live.on .dot{background:var(--ok);animation:pulse 1.6s infinite}
 .live.off{color:var(--bad)}
-@keyframes pulse{0%{box-shadow:0 0 0 0 #7ff0b488}70%{box-shadow:0 0 0 8px #7ff0b400}100%{box-shadow:0 0 0 0 #7ff0b400}}
+@keyframes pulse{0%{box-shadow:0 0 0 0 #6ff0ae88}70%{box-shadow:0 0 0 8px #6ff0ae00}100%{box-shadow:0 0 0 0 #6ff0ae00}}
 .seg{display:inline-flex;border:1px solid var(--bd);border-radius:8px;overflow:hidden;background:var(--p2)}
 .seg button{border:0;background:none;padding:5px 12px;cursor:pointer;color:var(--mut);font-weight:600;font-size:12px}
-.seg button.act{background:#1b2a46;color:var(--tx)}
+.seg button.act{background:#1d4f48;color:var(--tx)}
 .seg button.act.a{color:var(--ok)} .seg button.act.d{color:var(--bad)}
-.seg button:hover:not(.act){background:#162036}
+.seg button:hover:not(.act){background:#153b36}
 main{padding:16px 20px 40px;max-width:1700px;margin:0 auto}
 .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:14px}
 .kpi{background:linear-gradient(180deg,var(--p),var(--p2));border:1px solid var(--bd);border-radius:12px;padding:12px 14px;position:relative;overflow:hidden}
@@ -427,95 +427,95 @@ main{padding:16px 20px 40px;max-width:1700px;margin:0 auto}
 .legend i{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin-right:6px}
 .legend i.a{border-color:var(--ok)} .legend i.b{border-color:var(--bad);border-top-style:dashed}
 canvas{width:100%;height:190px;display:block}
-.btn{border:1px solid var(--bd);background:#16213a;border-radius:7px;padding:5px 11px;cursor:pointer;font-weight:600;font-size:12px;color:var(--tx)}
-.btn:hover{background:#1d2b4a;border-color:#2c4170}
-.btn.pri{background:#1b5d7c;border-color:#2a7ea6}.btn.pri:hover{background:#21739a}
+.btn{border:1px solid var(--bd);background:#163f3a;border-radius:7px;padding:5px 11px;cursor:pointer;font-weight:600;font-size:12px;color:var(--tx)}
+.btn:hover{background:#1f544d;border-color:#3b7a70}
+.btn.pri{background:#1f7a6a;border-color:#35a08c}.btn.pri:hover{background:#238070}
 .btn.sm{padding:2px 8px}
 .btn:disabled{opacity:.4;cursor:default}
-input,select{background:#0a101b;border:1px solid var(--bd);border-radius:7px;padding:5px 9px;min-width:0;outline:0}
-input:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 2px #59c8f522}
+input,select{background:#061c1a;border:1px solid var(--bd);border-radius:7px;padding:5px 9px;min-width:0;outline:0}
+input:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 2px #86d3f722}
 .feedwrap{max-height:500px;overflow:auto}
 table{width:100%;border-collapse:collapse}
-th{position:sticky;top:0;background:#0f1624;text-align:left;font-size:10.5px;letter-spacing:1px;text-transform:uppercase;color:var(--dim);padding:7px 10px;font-weight:600;z-index:2;white-space:nowrap}
-td{padding:5px 10px;border-top:1px solid #172033;white-space:nowrap;font-family:var(--mono);font-size:12px}
+th{position:sticky;top:0;background:#0b2522;text-align:left;font-size:10.5px;letter-spacing:1px;text-transform:uppercase;color:var(--dim);padding:7px 10px;font-weight:600;z-index:2;white-space:nowrap}
+td{padding:5px 10px;border-top:1px solid #1a3f3a;white-space:nowrap;font-family:var(--mono);font-size:12px}
 td.t{color:var(--mut)} td.r{color:var(--mut);max-width:380px;overflow:hidden;text-overflow:ellipsis;font-family:var(--sans)}
-tr.bad td{background:#3a111a55}
+tr.bad td{background:#4a1c1755}
 tr.bad td:first-child{box-shadow:inset 3px 0 var(--bad)}
-tr.ok td:first-child{box-shadow:inset 3px 0 #2fb57a55}
-tr.meta td{color:var(--acc);font-family:var(--sans);white-space:normal;background:#0f1d33}
-tr.meta.al td{color:var(--warn);background:#33290d;font-weight:600}
+tr.ok td:first-child{box-shadow:inset 3px 0 #35b87c55}
+tr.meta td{color:var(--acc);font-family:var(--sans);white-space:normal;background:#0f3540}
+tr.meta.al td{color:var(--warn);background:#3d3210;font-weight:600}
 tr.new td{animation:flash 1.2s ease-out}
-@keyframes flash{from{background:#59c8f544}to{}}
+@keyframes flash{from{background:#86d3f744}to{}}
 .badge{display:inline-block;padding:1px 8px;border-radius:5px;font:700 10.5px var(--mono);letter-spacing:.6px;min-width:62px;text-align:center}
-.badge.ok{background:#12372a;color:var(--ok);border:1px solid #2fb57a77}
-.badge.bad{background:#4a1220;color:#ff9aa8;border:1px solid #ff5c7099}
-.badge.info{background:#12304a;color:var(--acc)}
+.badge.ok{background:#0f4a33;color:var(--ok);border:1px solid #35b87c77}
+.badge.bad{background:#5a211a;color:#ffb0a3;border:1px solid #ff726299}
+.badge.info{background:#12465a;color:var(--acc)}
 .f-allow tr.bad,.f-allow tr.meta,.f-block tr.ok,.f-block tr.meta,tr.s-hide{display:none}
 .empty{padding:22px;text-align:center;color:var(--dim)}
 .alerts{max-height:270px;overflow:auto}
-.al{padding:9px 14px;border-top:1px solid #172033;border-left:3px solid var(--warn);background:#2a210a66}
+.al{padding:9px 14px;border-top:1px solid #1a3f3a;border-left:3px solid var(--warn);background:#3a300f66}
 .al:first-child{border-top:0}
 .al b{color:var(--warn);font-size:11px;letter-spacing:1px}
 .al div{margin-top:2px} .al small{color:var(--mut);font-family:var(--mono)}
 .al.fresh{animation:flash2 2s ease-out}
-@keyframes flash2{from{background:#ffc85766}to{}}
+@keyframes flash2{from{background:#ffd16666}to{}}
 .top h3{margin:0 0 6px;font-size:11px;color:var(--mut);font-weight:600}
 .bar{display:grid;grid-template-columns:110px 1fr 38px;align-items:center;gap:8px;margin:4px 0;font:12px var(--mono)}
-.bar>div{height:9px;background:#0a101b;border-radius:5px;overflow:hidden}
-.bar>div>i{display:block;height:100%;background:linear-gradient(90deg,#a4222f,#ff5c70);border-radius:5px}
+.bar>div{height:9px;background:#061c1a;border-radius:5px;overflow:hidden}
+.bar>div>i{display:block;height:100%;background:linear-gradient(90deg,#b53a2e,#ff7262);border-radius:5px}
 .bar span:last-child{text-align:right;color:var(--mut)}
 .frm{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .frm label{display:flex;flex-direction:column;gap:3px;font-size:10.5px;color:var(--mut);letter-spacing:.5px;text-transform:uppercase;font-weight:600}
 .frm label.w{grid-column:1/-1}
 .frm input,.frm select{font-family:var(--mono);font-size:12px;text-transform:none;letter-spacing:0;color:var(--tx);font-weight:400}
 .verdict{margin-top:10px;padding:10px 12px;border-radius:8px;border:1px solid var(--bd);display:none}
-.verdict.ok{display:block;background:#0f2a21;border-color:#2fb57a88}
-.verdict.bad{display:block;background:#33101a;border-color:#ff5c7099}
+.verdict.ok{display:block;background:#0f4030;border-color:#35b87c88}
+.verdict.bad{display:block;background:#4a1c17;border-color:#ff726299}
 .verdict strong{font-size:16px;letter-spacing:.5px}
-.verdict.ok strong{color:var(--ok)}.verdict.bad strong{color:#ff9aa8}
-.err{color:#ff9aa8;margin-top:8px;min-height:16px;font-size:12px}
+.verdict.ok strong{color:var(--ok)}.verdict.bad strong{color:#ffb0a3}
+.err{color:#ffb0a3;margin-top:8px;min-height:16px;font-size:12px}
 tr.rule td{font-size:12px} tr.rule.dis td{opacity:.45} tr.rule.dis td.ctl{opacity:1}
-tr.rule.hl td{background:#59c8f522;box-shadow:inset 0 1px var(--acc),inset 0 -1px var(--acc)}
+tr.rule.hl td{background:#86d3f722;box-shadow:inset 0 1px var(--acc),inset 0 -1px var(--acc)}
 tr.rule.hl td:first-child{box-shadow:inset 3px 0 var(--acc),inset 0 1px var(--acc),inset 0 -1px var(--acc)}
 td.num{color:var(--dim);text-align:right} td.hits{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
 td.hits.bump{animation:flash 1s}
 td.desc{font-family:var(--sans);color:var(--mut);white-space:normal;min-width:160px}
 .sw{position:relative;display:inline-block;width:30px;height:17px}
 .sw input{opacity:0;width:0;height:0;position:absolute}
-.sw span{position:absolute;inset:0;background:#2a3550;border-radius:10px;cursor:pointer;transition:.15s}
-.sw span:before{content:"";position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#aab5cc;transition:.15s}
-.sw input:checked+span{background:#1f7a5a}.sw input:checked+span:before{transform:translateX(13px);background:#fff}
+.sw span{position:absolute;inset:0;background:#2b554f;border-radius:10px;cursor:pointer;transition:.15s}
+.sw span:before{content:"";position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#c9dcd4;transition:.15s}
+.sw input:checked+span{background:#22945f}.sw input:checked+span:before{transform:translateX(13px);background:#fff}
 .sw input:focus-visible+span{outline:2px solid var(--acc)}
 .ctl{white-space:nowrap;text-align:right}
-.addf{display:grid;grid-template-columns:90px 80px 80px repeat(2,minmax(150px,1.4fr)) repeat(2,90px) minmax(140px,1.5fr) 64px auto;gap:8px;align-items:end;padding:12px 14px;border-top:1px solid var(--bd);background:#0d1421;border-radius:0 0 12px 12px}
+.addf{display:grid;grid-template-columns:90px 80px 80px repeat(2,minmax(150px,1.4fr)) repeat(2,90px) minmax(140px,1.5fr) 64px auto;gap:8px;align-items:end;padding:12px 14px;border-top:1px solid var(--bd);background:#0a2421;border-radius:0 0 12px 12px}
 .addf label{display:flex;flex-direction:column;gap:3px;font-size:10px;color:var(--mut);text-transform:uppercase;letter-spacing:.8px;font-weight:600}
 .addf input,.addf select{font-family:var(--mono);font-size:12px;width:100%}
-#toast{position:fixed;top:64px;left:50%;transform:translate(-50%,-30px);background:#3b2c06;border:1px solid var(--warn);color:#ffe3a0;padding:11px 20px;border-radius:10px;font-weight:600;box-shadow:0 8px 30px #000a;opacity:0;pointer-events:none;transition:.3s;z-index:50;max-width:80vw}
+#toast{position:fixed;top:64px;left:50%;transform:translate(-50%,-30px);background:#453608;border:1px solid var(--warn);color:#ffe9b3;padding:11px 20px;border-radius:10px;font-weight:600;box-shadow:0 8px 30px #000a;opacity:0;pointer-events:none;transition:.3s;z-index:50;max-width:80vw}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 @media(max-width:1250px){.grid{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(3,1fr)}.addf{grid-template-columns:repeat(4,1fr)}}
 @media(max-width:700px){.kpis{grid-template-columns:repeat(2,1fr)}header{flex-wrap:wrap}.addf{grid-template-columns:repeat(2,1fr)}}
 .rwrap{overflow-x:auto}
 .al.k-PORT_SCAN{border-left-color:var(--warn)}
-.al.k-FLOOD{border-left-color:#ff9d4d;background:#33200d88}.al.k-FLOOD b{color:#ffab66}
-.al.k-AUTO_BAN{border-left-color:var(--bad);background:#3a111a77;border-left-style:double;border-left-width:5px}.al.k-AUTO_BAN b{color:#ff9aa8}
-tr.meta.al.k-FLOOD td{color:#ffab66;background:#33200d}
-tr.meta.al.k-AUTO_BAN td{color:#ff9aa8;background:#3a111a}
-#toast.k-FLOOD{background:#3a2208;border-color:#ff9d4d;color:#ffd2a8}
-#toast.k-AUTO_BAN{background:#3a111a;border-color:var(--bad);color:#ffc2cb}
+.al.k-FLOOD{border-left-color:#ffa552;background:#43290f88}.al.k-FLOOD b{color:#ffb877}
+.al.k-AUTO_BAN{border-left-color:var(--bad);background:#4a1c1777;border-left-style:double;border-left-width:5px}.al.k-AUTO_BAN b{color:#ffb0a3}
+tr.meta.al.k-FLOOD td{color:#ffb877;background:#43290f}
+tr.meta.al.k-AUTO_BAN td{color:#ffb0a3;background:#4a1c17}
+#toast.k-FLOOD{background:#482c0d;border-color:#ffa552;color:#ffdcb8}
+#toast.k-AUTO_BAN{background:#4a1c17;border-color:var(--bad);color:#ffd0c7}
 .chip{display:inline-block;padding:0 6px;margin-right:6px;border-radius:4px;font:700 10px var(--mono);letter-spacing:.5px;vertical-align:1px}
-.chip.ban{background:#4a1220;color:#ff9aa8;border:1px solid #ff5c7088}
-.chip.rl{background:#3a2208;color:#ffab66;border:1px solid #ff9d4d88}
-.chip.auto{background:#33290d;color:var(--warn);border:1px solid #ffc85788}
-.chip.man{background:#12304a;color:var(--acc);border:1px solid #59c8f588}
+.chip.ban{background:#5a211a;color:#ffb0a3;border:1px solid #ff726288}
+.chip.rl{background:#482c0d;color:#ffb877;border:1px solid #ffa55288}
+.chip.auto{background:#3d3210;color:var(--warn);border:1px solid #ffd16688}
+.chip.man{background:#12465a;color:var(--acc);border:1px solid #86d3f788}
 .bans{max-height:230px;overflow:auto}
-.ban-row{display:grid;grid-template-columns:1fr auto auto;gap:2px 10px;align-items:center;padding:8px 14px;border-top:1px solid #172033}
+.ban-row{display:grid;grid-template-columns:1fr auto auto;gap:2px 10px;align-items:center;padding:8px 14px;border-top:1px solid #1a3f3a}
 .ban-row:first-child{border-top:0}
 .ban-row .ip{font:700 13px var(--mono)}
 .ban-row .why{color:var(--mut);font-size:11.5px;grid-column:1}
 .ban-row .cd{font:600 13px var(--mono);color:var(--warn);text-align:right;font-variant-numeric:tabular-nums}
 .ban-row .btn{grid-row:1/3;grid-column:3;justify-self:end}
 .ban-row .cd{grid-row:1;grid-column:2;justify-self:end}
-.mini{display:grid;grid-template-columns:1fr 70px auto;gap:6px;padding:10px 14px;border-top:1px solid var(--bd);background:#0d1421;border-radius:0 0 12px 12px}
+.mini{display:grid;grid-template-columns:1fr 70px auto;gap:6px;padding:10px 14px;border-top:1px solid var(--bd);background:#0a2421;border-radius:0 0 12px 12px}
 .mini input{font-family:var(--mono);font-size:12px;width:100%}
 .mini input.w{grid-column:1/-1}
 .pf{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
@@ -525,12 +525,12 @@ tr.meta.al.k-AUTO_BAN td{color:#ff9aa8;background:#3a111a}
 .pf .tg{flex-direction:row;align-items:center;gap:10px;text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--tx);font-weight:600}
 .pf small{color:var(--dim);font-weight:400;text-transform:none;letter-spacing:0}
 .res{font:10.5px var(--mono);color:var(--dim);margin-top:1px;white-space:normal;max-width:240px}
-.res.un{color:#ffab66;cursor:help}
+.res.un{color:#ffb877;cursor:help}
 .hint{padding:0 14px 10px;color:var(--dim);font-size:11.5px}
 .kpi .s b{color:var(--mut);font-weight:600}
 </style></head><body>
 <header>
- <div class="logo"><svg viewBox="0 0 32 32"><path d="M16 2 4 7v8c0 7.5 5 13 12 15 7-2 12-7.5 12-15V7z" fill="#12304a" stroke="#59c8f5" stroke-width="2"/><path d="M10 16l4 4 8-9" fill="none" stroke="#7ff0b4" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>MiniFW<small>Packet Filter</small></div>
+ <div class="logo"><svg viewBox="0 0 32 32"><path d="M16 2 4 7v8c0 7.5 5 13 12 15 7-2 12-7.5 12-15V7z" fill="#12465a" stroke="#86d3f7" stroke-width="2"/><path d="M10 16l4 4 8-9" fill="none" stroke="#6ff0ae" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>MiniFW<small>Packet Filter</small></div>
  <div class="sp"></div>
  <div class="hstat"><b>Uptime</b><span id="uptime">--</span></div>
  <div class="hstat"><b>Mode</b><span id="mode">--</span></div>
@@ -544,8 +544,8 @@ tr.meta.al.k-AUTO_BAN td{color:#ff9aa8;background:#3a111a}
   <div class="kpi" style="--c:var(--acc)"><label>Total packets</label><div class="v" id="k-total">0</div><div class="s" id="k-bytes">&nbsp;</div></div>
   <div class="kpi" style="--c:var(--ok)"><label>Allowed</label><div class="v" id="k-allowed" style="color:var(--ok)">0</div><div class="s">forwarded</div></div>
   <div class="kpi" style="--c:var(--bad)"><label>Blocked</label><div class="v" id="k-blocked" style="color:var(--bad)">0</div><div class="s" id="k-rate">0% of all packets</div></div>
-  <div class="kpi" style="--c:var(--bad)"><label>Banned now</label><div class="v" id="k-bans" style="color:#ff9aa8">0</div><div class="s" id="k-bans-s">IPs blocked</div></div>
-  <div class="kpi" style="--c:#b69cff"><label>Active connections</label><div class="v" id="k-conns">0</div><div class="s">tracked flows</div></div>
+  <div class="kpi" style="--c:var(--bad)"><label>Banned now</label><div class="v" id="k-bans" style="color:#ffb0a3">0</div><div class="s" id="k-bans-s">IPs blocked</div></div>
+  <div class="kpi" style="--c:#cdb8ff"><label>Active connections</label><div class="v" id="k-conns">0</div><div class="s">tracked flows</div></div>
   <div class="kpi" style="--c:var(--warn)"><label>Alerts</label><div class="v" id="k-alerts">0</div><div class="s">scans, floods, bans</div></div>
  </section>
  <div class="grid">
@@ -572,7 +572,7 @@ tr.meta.al.k-AUTO_BAN td{color:#ff9aa8;background:#3a111a}
   <div class="col">
    <section class="card"><h2>Alerts <span class="r" id="alcount" style="color:var(--warn)"></span></h2>
      <div class="alerts" id="alerts"><div class="empty">No alerts. All quiet.</div></div></section>
-   <section class="card"><h2>Banned IPs <span class="r" id="bancount" style="color:#ff9aa8"></span></h2>
+   <section class="card"><h2>Banned IPs <span class="r" id="bancount" style="color:#ffb0a3"></span></h2>
      <div class="bans" id="bans"><div class="empty">No IPs banned.</div></div>
      <form class="mini" id="banf">
       <input class="w" name="ip" placeholder="Ban an IP address, e.g. 203.0.113.9" aria-label="IP to ban" autocomplete="off">
@@ -639,7 +639,7 @@ function drawChart(){
   for(const k in buckets)if(k<now-N-5)delete buckets[k];
   const step=mx<=10?2:mx<=25?5:mx<=60?10:mx<=150?25:mx<=300?50:Math.pow(10,Math.floor(Math.log10(mx)));
   mx=Math.ceil(mx/step)*step;
-  c.font='10px ui-monospace,Consolas,monospace';c.fillStyle='#6d7d99';c.strokeStyle='#1c2740';c.lineWidth=1;c.textAlign='right';
+  c.font='10px ui-monospace,Consolas,monospace';c.fillStyle='#a3beb5';c.strokeStyle='#1f4842';c.lineWidth=1;c.textAlign='right';
   for(let v=0;v<=mx;v+=step){const y=T+ph-(v/mx)*ph;c.beginPath();c.moveTo(L,Math.round(y)+.5);c.lineTo(W-R,Math.round(y)+.5);c.stroke();c.fillText(v,L-6,y+3)}
   c.textAlign='center';[[0,'-60s'],[15,'-45s'],[30,'-30s'],[45,'-15s'],[59,'now']].forEach(([i,t])=>c.fillText(t,L+i/(N-1)*pw,H-5));
   const X=i=>L+i/(N-1)*pw,Y=v=>T+ph-v/mx*ph;
@@ -648,8 +648,8 @@ function drawChart(){
     c.save();c.setLineDash(dash);c.strokeStyle=col;c.lineWidth=w;c.lineJoin='round';c.stroke();c.restore();
     c.lineTo(X(N-1),Y(0));c.lineTo(X(0),Y(0));c.closePath();
     const g=c.createLinearGradient(0,T,0,T+ph);g.addColorStop(0,fill);g.addColorStop(1,'#0000');c.fillStyle=g;c.fill();}
-  line(A,'#7ff0b4','#7ff0b440',[],2);
-  line(K,'#ff5c70','#ff5c7038',[6,4],2.4);
+  line(A,'#6ff0ae','#6ff0ae40',[],2);
+  line(K,'#ff7262','#ff726238',[6,4],2.4);
 }
 
 const KIND={PORT_SCAN:['PORT SCAN','\u26A0'],FLOOD:['FLOOD','\u26A1'],AUTO_BAN:['AUTO-BAN','\u26D4']};
@@ -821,7 +821,7 @@ $('#chk').onsubmit=async ev=>{ev.preventDefault();const body=Object.fromEntries(
   try{const r=await api('POST','/api/check',body);const ok=r.action==='ALLOW';
     v.className='verdict '+(ok?'ok':'bad');
     v.innerHTML='<strong>'+(ok?'ALLOWED':'BLOCKED')+'</strong><div style="margin-top:4px">'+esc(r.reason)+'</div>'+(r.rule?'<div style="margin-top:4px;color:var(--mut);font-family:var(--mono);font-size:11.5px">rule #'+(r.position+1)+': '+esc(r.rule.action+' '+r.rule.direction+' '+r.rule.protocol+' '+r.rule.src+':'+r.rule.src_port+' -> '+r.rule.dst+':'+r.rule.dst_port)+'</div>':'')+
-      (r.banned?'<div style="margin-top:4px;color:#ffab66">'+esc(r.banned.ip)+' is currently banned ('+(r.banned.auto?'auto':'manual')+'): all its traffic is dropped before the rules are checked.</div>':'')+(r.other_banned?'<div style="margin-top:4px;color:var(--mut);font-size:11.5px">Note: '+esc(r.other_banned.ip)+' (the other end) is banned.</div>':'')+
+      (r.banned?'<div style="margin-top:4px;color:#ffb877">'+esc(r.banned.ip)+' is currently banned ('+(r.banned.auto?'auto':'manual')+'): all its traffic is dropped before the rules are checked.</div>':'')+(r.other_banned?'<div style="margin-top:4px;color:var(--mut);font-size:11.5px">Note: '+esc(r.other_banned.ip)+' (the other end) is banned.</div>':'')+
       (state&&state.stateful?'<div style="margin-top:6px;color:var(--dim);font-size:11px">Dry run of the rule table only; stateful replies to tracked connections are allowed regardless.</div>':'');
     hlId=r.rule_id;lastStructure='';if(state)renderRules(state.ruleset.rules);
     const hl=document.querySelector('tr.rule.hl');if(hl)hl.scrollIntoView({block:'nearest',behavior:'smooth'});

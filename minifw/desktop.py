@@ -199,22 +199,22 @@ BAR = r"""
 <style>
 body{padding-bottom:84px}
 #app-bar{position:fixed;left:0;right:0;bottom:0;z-index:900;display:flex;flex-wrap:wrap;gap:10px;align-items:center;
- padding:12px 20px;background:#0e1420;border-top:1px solid #1f2b40;font:14px/1.4 "Segoe UI",system-ui,sans-serif}
+ padding:12px 20px;background:#0a2220;border-top:1px solid #24504a;font:14px/1.4 "Segoe UI",system-ui,sans-serif}
 #app-mode{font-weight:600;margin-right:auto}
-#app-mode.real{color:#7ff0b4}#app-mode.simulation{color:#ffc857}
+#app-mode.real{color:#6ff0ae}#app-mode.simulation{color:#ffd166}
 #app-bar button,#app-out button{font:600 14px "Segoe UI",system-ui,sans-serif;min-height:40px;padding:0 16px;border-radius:8px;
- border:1px solid #2c3d5c;background:#16243c;color:#e3e9f4;cursor:pointer}
-#app-bar button:hover{background:#1e3252}#app-bar button:disabled{opacity:.5;cursor:default}
-#app-bar button.attack{background:#5a1a24;border-color:#a4222f}#app-bar button.attack:hover{background:#74212e}
-#app-bar button:focus-visible,#app-out button:focus-visible{outline:2px solid #59c8f5;outline-offset:2px}
+ border:1px solid #3b7a70;background:#163f3a;color:#f4f8ec;cursor:pointer}
+#app-bar button:hover{background:#1f544d}#app-bar button:disabled{opacity:.5;cursor:default}
+#app-bar button.attack{background:#7a2b21;border-color:#b53a2e}#app-bar button.attack:hover{background:#963628}
+#app-bar button:focus-visible,#app-out button:focus-visible{outline:2px solid #86d3f7;outline-offset:2px}
 #app-out{position:fixed;right:20px;bottom:80px;z-index:901;width:min(560px,calc(100vw - 40px));max-height:60vh;overflow:auto;
- background:#111826;border:1px solid #2c3d5c;border-radius:12px;padding:16px 18px;box-shadow:0 12px 40px #000a;
+ background:#0d2926;border:1px solid #3b7a70;border-radius:12px;padding:16px 18px;box-shadow:0 12px 40px #000a;
  font:14px/1.5 "Segoe UI",system-ui,sans-serif}
 #app-out[hidden]{display:none}
 #app-out h2{font-size:16px;margin:0 0 4px}#app-out p{margin:0 0 8px}
 #app-out table{width:100%;border-collapse:collapse;margin:8px 0 12px}
-#app-out td{font:14px/1.4 "Segoe UI",system-ui,sans-serif;white-space:normal;padding:6px 12px 6px 0;border-top:1px solid #1f2b40;vertical-align:top}
-#app-out .y{color:#7ff0b4;font-weight:600}#app-out .n{color:#ff8a98;font-weight:600}
+#app-out td{font:14px/1.4 "Segoe UI",system-ui,sans-serif;white-space:normal;padding:6px 12px 6px 0;border-top:1px solid #24504a;vertical-align:top}
+#app-out .y{color:#6ff0ae;font-weight:600}#app-out .n{color:#ffb0a3;font-weight:600}
 </style>
 <div id="app-out" role="status" hidden></div>
 <div id="app-bar" role="region" aria-label="Demo controls">
@@ -285,7 +285,7 @@ def main(argv=None) -> int:
         try:
             import webview
             webview.create_window("MiniFW - Mini Firewall", app.url, width=1360, height=860,
-                                  min_size=(900, 600), background_color="#0a0e16")
+                                  min_size=(900, 600), background_color="#061a18")
             webview.start()
         except Exception:                      # no window engine: use the normal browser
             import webbrowser
