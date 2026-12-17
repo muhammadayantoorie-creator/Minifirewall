@@ -66,9 +66,9 @@ footer{padding:28px 0 40px;color:var(--mute);font-size:14px;border-top:1px solid
   <div>
    <p class="course">CS270 Computer Networks · NUTECH · Project #16, Mini Firewall Implementation</p>
    <h1>MiniFW blocks real network traffic by IP, port and protocol</h1>
-   <p>A working packet-filtering firewall in Python. It takes every IPv4 packet from the operating system's network stack, decodes the headers itself, checks an ordered rule list and then drops or re-injects the packet. Each decision appears live on a dashboard.</p>
+   <p>A working packet-filtering firewall in Python. It takes every IPv4 and IPv6 packet from the operating system's network stack, decodes the headers itself, checks an ordered rule list and then drops or re-injects the packet. Each decision appears live on a dashboard.</p>
    <div class="figs">
-    <div><b>291</b><span>automated tests passing</span></div>
+    <div><b>331</b><span>automated tests passing</span></div>
     <div><b>3 of 6</b><span>demo services blocked by rule</span></div>
     <div><b>11</b><span>firewalled ports seen as filtered by a port scan</span></div>
     <div><b>0</b><span>iptables rules left behind after exit</span></div>
@@ -157,7 +157,7 @@ python -m minifw run --auto --rules demo/demo_rules.json   # terminal 2
 python demo/traffic.py --ping        # terminal 3: real traffic
 python demo/traffic.py --scan        # port scan → alert
 python demo/traffic.py --flood       # flood → auto-ban
-python -m pytest -q                  # 291 tests</pre>
+python -m pytest -q                  # 331 tests</pre>
  </div>
  <div>
   <h2>Team</h2>
@@ -166,7 +166,7 @@ python -m pytest -q                  # 291 tests</pre>
    <div><b>Waqar Ahmed</b></div>
   </div>
   <p>BS AI 2025 (B) · Instructor: Samra Naseer · Fall 2026</p>
-  <p>Limits: IPv4 only, header-level filtering only (no payload inspection), and the dashboard listens only on 127.0.0.1. The Windows backend's packet logic is unit-tested with a simulated driver.</p>
+  <p>Limits: header-level filtering only (no payload inspection), and the dashboard listens only on 127.0.0.1. The Windows backend's packet logic is unit-tested with a simulated driver.</p>
  </div>
 </div></section>
 </main>
