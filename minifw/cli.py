@@ -134,6 +134,8 @@ def rules_table(rs: RuleSet) -> str:
                      r.dst_port, r.hits, r.description])
         cols.append(DIM if not r.enabled else (GREEN if r.action == "ALLOW" else RED))
     out = table(headers, rows, cols)
+    for rid, note in rs.analyze().items():
+        out += "\n" + c(f"warning: rule {rid} is {note}", YELLOW)
     return out + f"\n\ndefault policy: {c(rs.default_action, ACTION_COLOR[rs.default_action])}"
 
 
@@ -263,12 +265,15 @@ def cmd_check(a) -> int:
     rs = load_rules(a.rules)
     try:
         for ip in (a.src, a.dst):
-            ipaddress.IPv4Address(ip)
+            ipaddress.ip_address(ip)
     except ValueError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
+    if ipaddress.ip_address(a.src).version != ipaddress.ip_address(a.dst).version:
+        print("error: --src and --dst must both be IPv4 or both IPv6", file=sys.stderr)
+        return 1
     proto = a.proto.upper()
-    pkt = Packet(src_ip=a.src, dst_ip=a.dst, protocol=proto, length=40, direction=a.dir.upper(),
+    pkt = Packet(version=ipaddress.ip_address(a.src).version, src_ip=a.src, dst_ip=a.dst, protocol=proto, length=40, direction=a.dir.upper(),
                  src_port=None if proto == "ICMP" else (a.src_port if a.src_port is not None else 40000),
                  dst_port=None if proto == "ICMP" else a.dst_port,
                  tcp_flags="S" if proto == "TCP" else "", icmp_type=8 if proto == "ICMP" else None)
@@ -304,7 +309,7 @@ def cmd_logs(a) -> int:
         if s:
             emit(s)
 
-    with open(path, "r") as f:
+    with open(path, "r", encoding="utf-8") as f:
         lines = f.readlines()
         for line in lines[-a.tail:] if a.tail else lines:
             show(line)
@@ -316,6 +321,12 @@ def cmd_logs(a) -> int:
                         show(line)
                     else:
                         time.sleep(0.2)
+                        try:
+                            if path.stat().st_size < f.tell():     # log was rotated
+                                f.close()
+                                f = open(path, "r", encoding="utf-8")
+                        except OSError:
+                            pass
             except KeyboardInterrupt:
                 pass
     return 0
@@ -340,7 +351,7 @@ def watch_rules_file(rs: RuleSet, path: Path, stop: threading.Event, fw: Firewal
     """Hot reload: `python -m minifw rules add ...` in another terminal applies immediately."""
     def snap(d):
         return json.dumps({"d": d["default_action"], "p": d.get("protection"),
-                           "r": [{k: v for k, v in r.items() if k not in ("hits", "resolved")}
+                           "r": [{k: v for k, v in r.items() if k not in ("hits", "resolved", "warning")}
                                  for r in d["rules"]]},
                           sort_keys=True)
     last_m = path.stat().st_mtime if path.exists() else 0

@@ -16,7 +16,7 @@ from __future__ import annotations
 import sys
 import threading
 
-from ..packet import parse_ipv4, IN, OUT
+from ..packet import parse_packet, IN, OUT
 from .base import Backend
 
 
@@ -35,14 +35,14 @@ def is_admin() -> bool:
 
 
 def build_filter(exclude_ports=(8080,), remote_dashboard=False) -> str:
-    """WinDivert filter: all IPv4 TCP/UDP/ICMP except traffic of our own dashboard.
+    """WinDivert filter: all IPv4/IPv6 TCP/UDP/ICMP except traffic of our own dashboard.
 
     Only localhost traffic is skipped, otherwise a remote attacker could avoid the
     firewall by using port 8080. With remote_dashboard (dashboard reachable from the
     LAN), packets to our port and the answers from it are skipped too.
     WinDivert has no "not ( ... )", so the conditions are written out with and/or.
     """
-    f = "ip and (tcp or udp or icmp)"
+    f = "(ip or ipv6) and (tcp or udp or icmp or icmpv6)"
     for port in exclude_ports:
         if not port:
             continue
@@ -108,14 +108,14 @@ class WinDivertBackend(Backend):
                     # WinDivert sees a localhost packet once (as outbound), but it both
                     # leaves and enters this host. Check it as OUT, then as IN, like
                     # Linux does with its OUTPUT and INPUT chains.
-                    allow = self.fw.inspect(parse_ipv4(raw, OUT)).allowed
+                    allow = self.fw.inspect(parse_packet(raw, OUT)).allowed
                     if allow:
-                        allow = self.fw.inspect(parse_ipv4(raw, IN)).allowed
+                        allow = self.fw.inspect(parse_packet(raw, IN)).allowed
                 else:
                     inbound = getattr(packet, "is_inbound", None)
                     if inbound is None:
                         inbound = packet.direction == pd.Direction.INBOUND
-                    allow = self.fw.inspect(parse_ipv4(raw, IN if inbound else OUT)).allowed
+                    allow = self.fw.inspect(parse_packet(raw, IN if inbound else OUT)).allowed
             except Exception as e:
                 self.errors += 1
                 try:
@@ -136,6 +136,8 @@ class WinDivertBackend(Backend):
         flag = getattr(packet, "is_loopback", None)
         if flag is not None:
             return bool(flag)
+        if raw[:1] and raw[0] >> 4 == 6:
+            return len(raw) >= 40 and raw[8:24] == raw[24:40] == bytes(15) + b"\x01"   # ::1 -> ::1
         return len(raw) >= 20 and raw[12] == 127 and raw[16] == 127   # 127.x -> 127.x
 
     def stop(self):

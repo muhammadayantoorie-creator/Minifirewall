@@ -110,7 +110,8 @@ class TestHostRules:
 
     def test_to_dict_reports_resolved_ips(self):
         d = Rule(dst="localhost").to_dict()
-        assert d["resolved"]["dst"] == {"name": "localhost", "ips": ["127.0.0.1"], "error": None}
+        assert d["resolved"]["dst"]["name"] == "localhost" and d["resolved"]["dst"]["error"] is None
+        assert "127.0.0.1" in d["resolved"]["dst"]["ips"]
         assert "src" not in d["resolved"]
 
     def test_host_name_in_src_matches_too(self):

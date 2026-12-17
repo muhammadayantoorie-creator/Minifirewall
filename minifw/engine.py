@@ -12,6 +12,10 @@ Features:
         source are dropped (SYN-flood style protection)
       - auto-ban: a source that scans or floods is blocked completely for N seconds
       - manual bans and a whitelist that is never rate-limited or auto-banned
+      - invalid packets: TCP flag combinations no real connection uses (NULL, XMAS,
+        FIN and SYN+FIN probes) are dropped and count towards port-scan detection
+  * IPv4 and IPv6; IPv6 neighbour discovery (IPv6's ARP) is always allowed
+  * the JSON-lines log rotates at 10 MB and keeps 3 old files
   * statistics, a ring buffer of recent events and a JSON-lines log file
   * subscribers (the dashboard) are notified of every event
 """
@@ -26,8 +30,49 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable, Optional
 
-from .packet import Packet, IN, OUT
+from .packet import ICMPV6_NDP, Packet, IN, OUT
 from .rules import RuleSet, RuleError, parse_net
+
+
+class RotatingLog:
+    """Append-only JSON-lines file that is renamed to .1, .2, ... when it gets too big."""
+
+    def __init__(self, path, max_bytes: int = 10_000_000, backups: int = 3):
+        self.path, self.max_bytes, self.backups = Path(path), max_bytes, backups
+        self._f = open(self.path, "a", encoding="utf-8")
+
+    def write(self, line: str) -> None:
+        self._f.write(line)
+        self._f.flush()
+        if self._f.tell() >= self.max_bytes:
+            self._f.close()
+            for i in range(self.backups - 1, 0, -1):
+                old = self.path.with_name(f"{self.path.name}.{i}")
+                if old.exists():
+                    old.replace(self.path.with_name(f"{self.path.name}.{i + 1}"))
+            self.path.replace(self.path.with_name(self.path.name + ".1"))
+            self._f = open(self.path, "a", encoding="utf-8")
+
+    def close(self) -> None:
+        self._f.close()
+
+
+def invalid_flags(p: Packet) -> Optional[str]:
+    """Name of the probe if this TCP packet has flags no real connection uses, else None."""
+    if p.protocol != "TCP" or not p.meta.get("parsed"):
+        return None
+    f = set(p.tcp_flags)
+    if not f:
+        return "NULL scan (no flags)"
+    if {"S", "F"} <= f:
+        return "SYN+FIN"
+    if {"S", "R"} <= f:
+        return "SYN+RST"
+    if "A" not in f and {"F", "P", "U"} <= f:
+        return "XMAS scan (FIN+PSH+URG)"
+    if f == {"F"}:
+        return "FIN scan (FIN without ACK)"
+    return None
 
 
 @dataclass
@@ -68,7 +113,7 @@ class Firewall:
         self.events: deque = deque(maxlen=history)
         self.alerts: deque = deque(maxlen=100)
         self._subscribers: list[Callable[[dict], None]] = []
-        self._log_file = open(log_path, "a", buffering=1) if log_path else None
+        self._log_file = RotatingLog(log_path) if log_path else None
         self.started = time.time()
         self.stats = Counter()
         self.by_protocol: dict[str, Counter] = defaultdict(Counter)
@@ -213,11 +258,16 @@ class Firewall:
         with self._lock:
             self._pending = []             # alerts/bans raised while holding the lock
             decision = None
-            b = self._banned_peer(p, now)
+            if p.version == 6 and p.protocol == "ICMP" and p.icmp_type in ICMPV6_NDP:
+                decision = Decision("ALLOW", "IPv6 neighbour discovery (always allowed)", None, p, now)
+            b = None if decision else self._banned_peer(p, now)
             if b is not None:
                 left = b["until"] - now
                 decision = Decision("DENY", f"banned {b['ip']} ({b['reason']}, {left:.0f}s left)",
                                     None, p, now)
+            bad_flags = invalid_flags(p) if self.protection.get("drop_invalid") else None
+            if decision is None and bad_flags:
+                decision = Decision("DENY", f"invalid TCP flags: {bad_flags}", None, p, now)
             if decision is None:
                 why = self._rate_check(p, now)
                 if why:
@@ -243,7 +293,7 @@ class Firewall:
                     and self.stateful and self._opens_state(p) and self._may_open(p, now)):
                 self._conns[self._conn_key(p)] = now  # entries age out after conn_timeout
             self._account(decision)
-            if decision.reason != "established connection" and self._is_new_attempt(p):
+            if bad_flags or (decision.reason != "established connection" and self._is_new_attempt(p)):
                 self._check_scan(p, now)
             if len(self._conns) > 5000:
                 self._expire(now)
@@ -320,7 +370,7 @@ class Firewall:
     def _check_scan(self, p: Packet, now: float):
         if p.dst_port is None:
             return
-        if p.direction != IN and p.dst_ip.startswith("127."):
+        if p.direction != IN and (p.dst_ip.startswith("127.") or p.dst_ip == "::1"):
             return      # loopback: the same SYN is also seen as IN; count (and ban) it only once
         q = self._probes[p.src_ip]
         q.append((now, p.dst_port))

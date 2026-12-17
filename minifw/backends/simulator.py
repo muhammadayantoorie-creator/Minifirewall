@@ -9,7 +9,7 @@ from __future__ import annotations
 import ipaddress
 import threading
 
-from ..packet import build_ipv4, parse_ipv4, IN, OUT
+from ..packet import build_ipv4, build_ipv6, parse_ipv4, parse_packet, IN, OUT
 from .base import Backend
 
 ME = "192.168.1.10"          # the protected host in the scenario
@@ -52,6 +52,14 @@ def scenario():
     add(0.1, IN, "ICMP", "1.1.1.1", ME, icmp_type=0)
     # ping sweep from outside
     add(0.5, IN, "ICMP", "198.51.100.5", ME, icmp_type=8)
+    # IPv6: web browsing allowed, SSH from the internet blocked by the same rule as IPv4
+    v6_me, v6_site = "2001:db8:1::10", "2001:db8:ffff::80"
+    s.append((0.4, parse_packet(build_ipv6(v6_me, v6_site, "TCP", 51000, 443, b"", "S"), OUT)))
+    s.append((0.1, parse_packet(build_ipv6(v6_site, v6_me, "TCP", 443, 51000, b"", "SA"), IN)))
+    s.append((0.4, parse_packet(build_ipv6("2001:db8:bad::7", v6_me, "TCP", 41500, 22, b"", "S"), IN)))
+    # stealth probes with impossible TCP flags (dropped as invalid)
+    add(0.4, IN, "TCP", "198.51.100.99", ME, 41234, 80, "FPU")
+    add(0.1, IN, "TCP", "198.51.100.99", ME, 41234, 81, "")
     # port scan: 25 SYNs to different ports from one host
     for port in list(range(20, 35)) + [80, 110, 143, 443, 445, 3306, 3389, 5900, 8080, 8443]:
         add(0.06, IN, "TCP", SCANNER, ME, 60000, port, "S")
@@ -61,17 +69,17 @@ def scenario():
 def pcap_packets(path, local_net):
     """Yield Packets from a pcap (needs scapy). Direction IN if dst is in local_net."""
     try:
-        from scapy.all import rdpcap, IP
+        from scapy.all import rdpcap, IP, IPv6
     except ImportError as e:
         raise RuntimeError("replaying a .pcap needs scapy (pip install scapy)") from e
     net = ipaddress.ip_network(local_net, strict=False)
     for frame in rdpcap(path):
-        if IP not in frame:
+        layer = IP if IP in frame else IPv6 if IPv6 in frame else None
+        if layer is None:
             continue
-        raw = bytes(frame[IP])
         try:
-            dst = ipaddress.ip_address(frame[IP].dst)
-            yield parse_ipv4(raw, IN if dst in net else OUT)
+            dst = ipaddress.ip_address(frame[layer].dst)
+            yield parse_packet(bytes(frame[layer]), IN if dst in net else OUT)
         except ValueError:
             continue
 

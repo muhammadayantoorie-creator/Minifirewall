@@ -63,11 +63,11 @@ def run_backend(monkeypatch, rules, packets):
 
 def test_filter_excludes_only_the_local_dashboard():
     f = wd.build_filter((8080,))
-    assert f.startswith("ip and (tcp or udp or icmp)")
+    assert f.startswith("(ip or ipv6) and (tcp or udp or icmp or icmpv6)")
     assert "not loopback" in f and "tcp.DstPort != 8080" in f
     assert "outbound" not in f                   # remote port 8080 is still filtered
     assert "outbound" in wd.build_filter((8080,), remote_dashboard=True)
-    assert wd.build_filter(()) == "ip and (tcp or udp or icmp)"
+    assert wd.build_filter(()) == "(ip or ipv6) and (tcp or udp or icmp or icmpv6)"
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="needs the real WinDivert library")
@@ -98,6 +98,6 @@ def test_loopback_is_checked_as_inbound_too(monkeypatch):
 
 
 def test_garbage_packet_fails_open(monkeypatch):
-    junk = FakePacket(b"\x60" + b"\x00" * 39, inbound=True)  # IPv6-looking bytes
+    junk = FakePacket(b"\x50" + b"\x00" * 39, inbound=True)  # IP version 5: not parseable
     fw, fake = run_backend(monkeypatch, [], [junk])
     assert fake.sent == [junk]

@@ -7,10 +7,10 @@ Muhammad Ayan · Waqar Ahmed
 > Concepts: packet filtering, ports, protocols.
 
 MiniFW is a working packet-filtering firewall. It hooks into the operating system's network
-stack, so every real IPv4 packet (TCP, UDP, ICMP) going in or out of the computer is:
+stack, so every real IPv4 and IPv6 packet (TCP, UDP, ICMP) going in or out of the computer is:
 
 1. **captured from the kernel** (Linux NFQUEUE / Windows WinDivert),
-2. **decoded byte by byte** from the raw IP header (our own parser: IHL, protocol number, ports, TCP flags),
+2. **decoded byte by byte** from the raw IP header (our own parser: IHL, IPv6 extension headers, protocol number, ports, TCP flags),
 3. **matched against an ordered rule list** (first match wins, otherwise the default policy),
 4. **re-injected (ALLOW) or dropped (DENY)**, so blocked traffic really never arrives,
 5. **shown live** on a web dashboard and in the terminal, and written to a log file.
@@ -21,16 +21,20 @@ stack, so every real IPv4 packet (TCP, UDP, ICMP) going in or out of the compute
 
 | Feature | What it does |
 |---|---|
-| Rule matching | Action (ALLOW/DENY), direction (IN/OUT/ANY), protocol (TCP/UDP/ICMP/ANY), source/destination **IP or CIDR subnet**, source/destination **port, range or list** (`22`, `1000-2000`, `135-139,445`) |
+| Rule matching | Action (ALLOW/DENY), direction (IN/OUT/ANY), protocol (TCP/UDP/ICMP/ANY), source/destination **IPv4 or IPv6 address or CIDR subnet**, source/destination **port, range or list** (`22`, `1000-2000`, `135-139,445`) |
 | First-match + default policy | Rules are checked top to bottom like Cisco ACLs / iptables; default ALLOW (blacklist) or DENY (whitelist) |
 | Stateful inspection | Replies to connections we started (TCP, UDP, ping echo-reply) are allowed back in automatically — "established connection" |
+| IPv4 and IPv6 | Both are filtered by the same rules, so a blocked port cannot be reached over IPv6 instead. IPv6 neighbour discovery (IPv6's ARP) is always allowed, so the network keeps working |
+| Invalid packet protection | TCP packets with flags no real connection uses (NULL, XMAS, FIN-only, SYN+FIN, SYN+RST: typical stealth-scan probes) are dropped and count towards port-scan detection |
 | Port-scan detection | One source probing ≥10 different ports in 10 s raises a **PORT_SCAN alert** (and an auto-ban) |
 | Flood protection | Rate limit on **new inbound connections per second per source**; excess is dropped and raises a **FLOOD alert** |
 | Auto-ban | A source that scans or floods is blocked **completely** (both directions) for N seconds, with a live countdown and one-click Unban; **manual bans** and a **whitelist** too |
 | Website blocking by name | A rule's source/destination can be a host name (`facebook.com`), resolved to IPs via DNS |
 | Live dashboard | Packet feed, packets/sec graph, KPIs, alerts, top blocked IPs/ports, rule editor, "test a packet" dry run — http://127.0.0.1:8080 |
+| Rule analyzer | Warns when a rule can never match because an earlier rule already catches all its packets ("never used" or "redundant"), in the dashboard and in `minifw rules list` |
 | Live rule changes | Edit rules in the dashboard **or** with the CLI in another terminal — the running firewall reloads them within 1 s |
-| Logging | Every verdict written as JSON lines to `logs/firewall.jsonl` |
+| Logging | Every verdict written as JSON lines to `logs/firewall.jsonl`; the file rotates at 10 MB and 3 old files are kept |
+| Desktop app | `MiniFW.exe`: the dashboard in its own window with Normal traffic, Port scan, Flood attack and Reset buttons |
 | Fail-safe | Unparseable packet → allowed and noted; if MiniFW crashes, Linux bypasses the queue so the network is not cut |
 
 ## Architecture
@@ -41,8 +45,9 @@ stack, so every real IPv4 packet (TCP, UDP, ICMP) going in or out of the compute
             └───────────────┬────────────────────────────────────▲───────────┘
                     raw bytes│                       ALLOW: re-inject / DENY: drop
                             ▼                                    │
-                  packet.py  parse_ipv4()  ──▶  engine.py  Firewall.inspect()
-                  (IP/TCP/UDP/ICMP headers)      ├─ stateful connection table
+                  packet.py  parse_packet() ──▶  engine.py  Firewall.inspect()
+                  (IPv4/IPv6/TCP/UDP/ICMP)       ├─ invalid-flag check, bans, rate limit
+                                                 ├─ stateful connection table
                                                  ├─ rules.py RuleSet.evaluate()  (first match)
                                                  ├─ port-scan detector, statistics
                                                  └─ events ──▶ dashboard.py (live SSE) · terminal · log file
@@ -116,10 +121,10 @@ Bans can also be set by hand (dashboard form or `minifw ban IP`). The dashboard 
 The *Test a packet* dry run reports when an address is banned (without touching counters or bans).
 
 **Blocking a website by name:** a rule's source/destination may be a host name, e.g. `DENY OUT dst=facebook.com`
-(demo rule `block-site`, disabled by default). MiniFW resolves the name to IPv4 addresses via DNS (outside the packet path), shows them
+(demo rule `block-site`, disabled by default). MiniFW resolves the name to IPv4 and IPv6 addresses via DNS (outside the packet path), shows them
 under the name in the rules table, and refreshes them every 5 minutes. Limitations: it is **DNS-based**, so sites behind CDNs rotate
 IPs and big HTTPS sites use many addresses (some may be missed until the next refresh); a browser using DoH/QUIC, a VPN or a cached
-connection can bypass it; IPv6 and the packet payload (SNI) are not inspected. It is blocking by *address*, not by content.
+connection can bypass it; the packet payload (SNI) is not inspected. It is blocking by *address*, not by content.
 
 ## Live demo for the instructor (≈5 minutes)
 
@@ -163,7 +168,7 @@ appear under the name). `curl https://facebook.com` and the browser now fail; di
 
 ## Testing
 
-`python -m pytest -q` → **291 tests**. They cover the packet parser and checksums, port/CIDR parsing,
+`python -m pytest -q` → **331 tests**. They cover the packet parser and checksums, port/CIDR parsing,
 every rule field, first-match order, the default policy, rule editing with rollback, save/load,
 stateful TCP/UDP/ICMP tracking, port-scan alerts, logging and the WinDivert packet loop
 (with a simulated driver). On Windows the capture filter is also checked by the real WinDivert library.
@@ -177,7 +182,7 @@ iptables rules are left after exit.
 ## Project layout
 
 ```
-minifw/packet.py        raw IPv4/TCP/UDP/ICMP header parser + packet builder
+minifw/packet.py        raw IPv4/IPv6/TCP/UDP/ICMP header parser + packet builders
 minifw/rules.py         Rule / RuleSet: matching, ordering, JSON persistence
 minifw/engine.py        Firewall: verdicts, stateful table, scan detection, stats, events
 minifw/dashboard.py     live web dashboard (stdlib only, Server-Sent Events)
@@ -190,7 +195,8 @@ tests/                  pytest suite
 
 ## Limitations
 
-IPv4 only (IPv6 is passed through untouched). Rules work on L3/L4 headers, with no payload/application inspection.
+Rules work on L3/L4 headers, with no payload/application inspection. IPv6 filtering on Linux uses ip6tables and is
+not yet tested on a Linux machine; the WinDivert capture filter for IPv4 and IPv6 is checked by the real WinDivert library.
 The dashboard has no login, so keep it on 127.0.0.1; it refuses requests coming from other websites.
 With a rule that denies all inbound TCP, a connection that is silent for more than 2 minutes, or that was open before
 MiniFW started, has to reconnect.

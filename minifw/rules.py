@@ -101,8 +101,9 @@ class HostTarget:
 
     def refresh(self) -> None:
         try:
-            infos = socket.getaddrinfo(self.name, None, socket.AF_INET)
-            ips = frozenset(i[4][0] for i in infos)
+            infos = socket.getaddrinfo(self.name, None)          # IPv4 and IPv6 addresses
+            ips = frozenset(str(ipaddress.ip_address(i[4][0].split("%")[0])) for i in infos
+                            if i[0] in (socket.AF_INET, socket.AF_INET6))
             if ips:
                 self.ips, self.error = ips, None
         except OSError as e:
@@ -121,6 +122,7 @@ DEFAULT_PROTECTION = {
     "ban_seconds": 60,      # how long an automatic ban lasts
     "rate_limit": 0,        # max new inbound connections per second per source (0 = off)
     "whitelist": [],        # IPs / CIDRs that are never rate-limited or auto-banned
+    "drop_invalid": True,   # drop TCP packets with impossible flags (NULL, XMAS, FIN, SYN+FIN)
 }
 
 
@@ -131,6 +133,7 @@ def validate_protection(p: dict) -> dict:
             raise RuleError(f"unknown protection setting '{k}'")
         out[k] = v
     out["auto_ban"] = bool(out["auto_ban"])
+    out["drop_invalid"] = bool(out["drop_invalid"])
     try:
         out["ban_seconds"] = int(out["ban_seconds"])
         out["rate_limit"] = int(out["rate_limit"])
@@ -231,6 +234,28 @@ class Rule:
         if hosts:
             d["resolved"] = hosts
         return d
+
+    def covers(self, other: "Rule") -> bool:
+        """True if every packet `other` matches is also matched by this rule."""
+        if self.direction not in ("ANY", other.direction):
+            return False
+        if self.protocol not in ("ANY", other.protocol):
+            return False
+        for mine, theirs in ((self._src, other._src), (self._dst, other._dst)):
+            if mine is None:
+                continue
+            if isinstance(mine, HostTarget) or isinstance(theirs, HostTarget) or theirs is None:
+                if not (isinstance(mine, HostTarget) and isinstance(theirs, HostTarget)
+                        and mine.name == theirs.name):
+                    return False
+            elif mine.version != theirs.version or not theirs.subnet_of(mine):
+                return False
+        for mine, theirs in ((self._sports, other._sports), (self._dports, other._dports)):
+            if mine is None:
+                continue
+            if theirs is None or not all(any(a <= lo and hi <= b for a, b in mine) for lo, hi in theirs):
+                return False
+        return True
 
     def describe(self) -> str:
         parts = [self.action, self.direction, self.protocol, f"{self.src}:{self.src_port}",
@@ -341,12 +366,33 @@ class RuleSet:
             for r in self.rules:
                 r.hits = 0
 
+    def analyze(self) -> dict:
+        """Rules that can never match because an earlier enabled rule catches all their packets."""
+        out = {}
+        with self._lock:
+            live = [(i, r) for i, r in enumerate(self.rules) if r.enabled]
+            for n, (j, later) in enumerate(live):
+                for i, earlier in live[:n]:
+                    if earlier.covers(later):
+                        kind = "redundant" if earlier.action == later.action else "never used"
+                        out[later.id] = (f"{kind}: rule #{i + 1} ({earlier.id}) already "
+                                         f"{'allows' if earlier.action == 'ALLOW' else 'blocks'} every packet this rule matches")
+                        break
+        return out
+
     # ---- persistence
     def to_dict(self) -> dict:
         with self._lock:
+            notes = self.analyze()
+            rules = []
+            for r in self.rules:
+                d = r.to_dict()
+                if r.id in notes:
+                    d["warning"] = notes[r.id]
+                rules.append(d)
             return {"default_action": self.default_action,
                     "protection": dict(self.protection),
-                    "rules": [r.to_dict() for r in self.rules]}
+                    "rules": rules}
 
     def save(self, path=None) -> None:
         path = Path(path) if path else self.path
@@ -356,6 +402,7 @@ class RuleSet:
             data = self.to_dict()
             for r in data["rules"]:
                 r.pop("resolved", None)          # runtime info, not configuration
+                r.pop("warning", None)
             path.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
     def _autosave(self):
