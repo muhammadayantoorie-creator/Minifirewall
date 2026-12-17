@@ -83,3 +83,13 @@ def test_other_websites_cannot_control_the_firewall(headers, status):
     finally:
         t.server.shutdown()
         t.server.server_close()
+
+
+def test_second_dashboard_cannot_take_the_same_port():
+    first = start_dashboard(Firewall(RuleSet()), "127.0.0.1", 0)
+    try:
+        with pytest.raises(OSError):
+            start_dashboard(Firewall(RuleSet()), "127.0.0.1", first.server.server_address[1])
+    finally:
+        first.server.shutdown()
+        first.server.server_close()

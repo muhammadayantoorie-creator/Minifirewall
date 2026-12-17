@@ -15,7 +15,7 @@ stack, so every real IPv4 packet (TCP, UDP, ICMP) going in or out of the compute
 4. **re-injected (ALLOW) or dropped (DENY)**, so blocked traffic really never arrives,
 5. **shown live** on a web dashboard and in the terminal, and written to a log file.
 
-![dashboard during real kernel-level filtering](docs/screenshots/dashboard-live.png)
+![MiniFW dashboard with simulated traffic: a port scan and a flood are detected and both sources are auto-banned](docs/screenshots/dashboard-live.png)
 
 ## Features
 
@@ -163,7 +163,7 @@ appear under the name). `curl https://facebook.com` and the browser now fail; di
 
 ## Testing
 
-`python -m pytest -q` → **290 tests**. They cover the packet parser and checksums, port/CIDR parsing,
+`python -m pytest -q` → **291 tests**. They cover the packet parser and checksums, port/CIDR parsing,
 every rule field, first-match order, the default policy, rule editing with rollback, save/load,
 stateful TCP/UDP/ICMP tracking, port-scan alerts, logging and the WinDivert packet loop
 (with a simulated driver). On Windows the capture filter is also checked by the real WinDivert library.

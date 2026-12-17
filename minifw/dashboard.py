@@ -14,6 +14,7 @@ import json
 import queue
 import ipaddress
 import re
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -356,7 +357,8 @@ def _make_handler(fw):
 
 class _Server(ThreadingHTTPServer):
     daemon_threads = True
-    allow_reuse_address = True
+    # On Windows SO_REUSEADDR would let a second copy share the port silently
+    allow_reuse_address = sys.platform != "win32"
 
     def __init__(self, *a, **kw):
         self._stop_streams = threading.Event()
