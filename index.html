@@ -30,6 +30,7 @@ p{max-width:68ch}
 .figs span{font-size:13px;color:var(--lime)}
 .links{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
 .links a{color:var(--green);background:var(--lime);padding:11px 16px;border-radius:8px;font-weight:600;text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
+.links.docs{margin-top:10px}
 .links a.ghost{background:transparent;color:#fff;border:1px solid rgba(230,245,200,.6)}
 table{border-collapse:collapse;width:100%;font-size:15px}
 th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -56,6 +57,7 @@ pre{background:var(--card);padding:16px;border-radius:10px;font-size:14px;line-h
 .team{display:flex;flex-wrap:wrap;gap:28px;margin-top:8px}
 .team b{display:block;font:700 20px "Inter Tight",sans-serif}
 footer{padding:28px 0 40px;color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
+footer a{color:var(--ok);font-weight:600}
 @media(max-width:900px){.hero .wrap,.tester,.two{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:repeat(2,minmax(0,1fr))}.figs{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}form{grid-template-columns:minmax(0,1fr)}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
@@ -77,6 +79,11 @@ footer{padding:28px 0 40px;color:var(--mute);font-size:14px;border-top:1px solid
     <a href="demo.html">Open the live dashboard</a>
     <a class="ghost" href="#try">Try the rule tester</a>
     <a class="ghost" href="#results">See test results</a>
+   </div>
+   <div class="links docs" aria-label="Project documents">
+    <a class="ghost" href="MiniFW_Report.pdf">Read the report (PDF)</a>
+    <a class="ghost" href="MiniFW_Slides.pdf">View the slides (PDF)</a>
+    <a class="ghost" href="https://github.com/muhammadayantoorie-creator/Minifirewall">Source code on GitHub</a>
    </div>
   </div>
   <img src="dashboard.jpg" alt="MiniFW live dashboard during a real kernel-level run: packet feed with allowed and blocked rows, traffic graph, rule table with hit counters">
@@ -166,12 +173,12 @@ python -m pytest -q                  # 362 tests</pre>
    <div><b>Waqar Ahmed</b></div>
   </div>
   <p>BS AI 2025 (B) · Instructor: Samra Naseer · Fall 2026</p>
-  <p>Limits: header-level filtering only (no payload inspection), and the dashboard listens only on 127.0.0.1. The Windows backend's packet logic is unit-tested with a simulated driver.</p>
+  <p>Limits: header-level filtering only (no payload inspection), and the dashboard listens only on 127.0.0.1. Real filtering on Windows was confirmed with <code>demo/selftest.py</code> (all 7 checks passed); speed is about 43&nbsp;000 packets per second in Python.</p>
  </div>
 </div></section>
 </main>
 
-<footer><div class="wrap">MiniFW 1.0 · CS270 Computer Networks semester project, National University of Technology</div></footer>
+<footer><div class="wrap">MiniFW 1.0 · CS270 Computer Networks semester project, National University of Technology · <a href="MiniFW_Report.pdf">Report</a> · <a href="MiniFW_Slides.pdf">Slides</a> · <a href="https://github.com/muhammadayantoorie-creator/Minifirewall">Source code</a></div></footer>
 
 <script>
 {
