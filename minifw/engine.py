@@ -14,6 +14,10 @@ Features:
       - manual bans and a whitelist that is never rate-limited or auto-banned
       - invalid packets: TCP flag combinations no real connection uses (NULL, XMAS,
         FIN and SYN+FIN probes) are dropped and count towards port-scan detection
+      - threat blocklist: traffic to or from listed IPs / networks is dropped,
+        in both directions (load a published list such as Spamhaus DROP)
+  * bounded memory: the connection table is swept at most once a second and capped
+    (max_conns); scan detection costs the same per packet however busy a source is
   * IPv4 and IPv6; IPv6 neighbour discovery (IPv6's ARP) is always allowed
   * the JSON-lines log rotates at 10 MB and keeps 3 old files
   * statistics, a ring buffer of recent events and a JSON-lines log file
@@ -21,6 +25,7 @@ Features:
 """
 from __future__ import annotations
 
+import heapq
 import ipaddress
 import json
 import threading
@@ -75,6 +80,31 @@ def invalid_flags(p: Packet) -> Optional[str]:
     return None
 
 
+class _ProbeLog(deque):
+    """Recent (time, port) connection attempts of one source, plus a running count per port.
+
+    The count makes "how many different ports?" cost the same for every packet, however
+    many attempts are stored, so a busy or hostile source cannot slow the firewall down.
+    """
+
+    MAX = 10_000                      # attempts kept per source
+
+    def __init__(self):
+        super().__init__()
+        self.ports: Counter = Counter()
+
+    def add(self, now: float, port: int, window: float) -> int:
+        """Record an attempt, forget old ones, return the number of distinct ports."""
+        self.append((now, port))
+        self.ports[port] += 1
+        while self and (now - self[0][0] > window or len(self) > self.MAX):
+            _, old = self.popleft()
+            self.ports[old] -= 1
+            if not self.ports[old]:
+                del self.ports[old]
+        return len(self.ports)
+
+
 @dataclass
 class Decision:
     action: str                 # "ALLOW" | "DENY"
@@ -99,16 +129,18 @@ class Decision:
 class Firewall:
     def __init__(self, ruleset: RuleSet, stateful: bool = True, log_path: Optional[str] = None,
                  scan_threshold: int = 10, scan_window: float = 10.0, history: int = 500,
-                 conn_timeout: float = 120.0):
+                 conn_timeout: float = 120.0, max_conns: int = 100_000):
         self.ruleset = ruleset
         self.stateful = stateful
         self.scan_threshold = scan_threshold
         self.scan_window = scan_window
         self.conn_timeout = conn_timeout
+        self.max_conns = max(1000, int(max_conns))   # hard cap on the connection table
+        self._next_sweep = 0.0                       # earliest time of the next table sweep
         self._lock = threading.RLock()
         self._conns: dict[tuple, float] = {}                 # flow key (opener's direction) -> last seen
         self._answered: set = set()                          # flows that got a reply
-        self._probes: dict[str, deque] = defaultdict(deque)  # src ip -> (ts, port)
+        self._probes: dict[str, _ProbeLog] = defaultdict(_ProbeLog)  # src ip -> (ts, port)
         self._alerted: dict[str, float] = {}
         self.events: deque = deque(maxlen=history)
         self.alerts: deque = deque(maxlen=100)
@@ -265,6 +297,10 @@ class Firewall:
                 left = b["until"] - now
                 decision = Decision("DENY", f"banned {b['ip']} ({b['reason']}, {left:.0f}s left)",
                                     None, p, now)
+            if decision is None and self.ruleset.blocklist:
+                peer = p.src_ip if p.direction == IN else p.dst_ip
+                if self.ruleset.blocked(peer) and not self._whitelisted(peer):
+                    decision = Decision("DENY", f"blocklisted {peer} (threat list)", None, p, now)
             bad_flags = invalid_flags(p) if self.protection.get("drop_invalid") else None
             if decision is None and bad_flags:
                 decision = Decision("DENY", f"invalid TCP flags: {bad_flags}", None, p, now)
@@ -295,7 +331,8 @@ class Firewall:
             self._account(decision)
             if bad_flags or (decision.reason != "established connection" and self._is_new_attempt(p)):
                 self._check_scan(p, now)
-            if len(self._conns) > 5000:
+            if len(self._conns) > min(5000, self.max_conns) and now >= self._next_sweep:
+                self._next_sweep = now + 1.0     # sweep at most once a second, not per packet
                 self._expire(now)
             pending, self._pending = self._pending, []
         self._emit(decision.to_event())
@@ -347,6 +384,14 @@ class Firewall:
             if now - t > self.conn_timeout:
                 del self._conns[k]
                 self._answered.discard(k)
+        if len(self._conns) > self.max_conns:
+            # Table full of live entries (e.g. a SYN flood on an open port): forget the
+            # least recently seen ones so memory and lookup time stay bounded.
+            extra = len(self._conns) - int(self.max_conns * 0.9)
+            for k in heapq.nsmallest(extra, self._conns, key=self._conns.get):
+                del self._conns[k]
+                self._answered.discard(k)
+            self.stats["conns_evicted"] += extra
 
     # ------------------------------------------------------------ bookkeeping
     def _account(self, d: Decision):
@@ -373,11 +418,8 @@ class Firewall:
         if p.direction != IN and (p.dst_ip.startswith("127.") or p.dst_ip == "::1"):
             return      # loopback: the same SYN is also seen as IN; count (and ban) it only once
         q = self._probes[p.src_ip]
-        q.append((now, p.dst_port))
-        while q and now - q[0][0] > self.scan_window:
-            q.popleft()
-        distinct = {port for _, port in q}
-        if len(distinct) >= self.scan_threshold:
+        if q.add(now, p.dst_port, self.scan_window) >= self.scan_threshold:
+            distinct = q.ports
             last = self._alerted.get(p.src_ip, 0)
             if now - last > self.scan_window:
                 self._alerted[p.src_ip] = now

@@ -17,7 +17,7 @@ from pathlib import Path
 from . import __version__
 from .engine import Firewall
 from .packet import Packet, IN, OUT
-from .rules import Rule, RuleSet, RuleError
+from .rules import Rule, RuleSet, RuleError, parse_net
 
 # ------------------------------------------------------------------ colours
 _COLOR = False
@@ -208,6 +208,34 @@ def cmd_protect(a) -> int:
     return 0
 
 
+def cmd_blocklist(a) -> int:
+    rs = load_rules(a.rules)
+    try:
+        if a.bl_cmd == "load":
+            text = Path(a.file).read_text(encoding="utf-8-sig", errors="replace")
+            res = rs.set_blocklist(text)
+            print(f"loaded {res['size']} entries from {a.file} into {a.rules}"
+                  " (a running firewall reloads it within 1 s)")
+            if res["skipped_count"]:
+                print(f"skipped {res['skipped_count']} lines that are not IPs/networks, e.g. "
+                      + ", ".join(res["skipped"][:5]))
+            return 0
+        if a.bl_cmd == "clear":
+            rs.set_blocklist([])
+            print(f"blocklist cleared in {a.rules}")
+            return 0
+    except (OSError, RuleError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    n = len(rs.blocklist)
+    print(f"threat blocklist: {n} entries" + (":" if n else " (load one: minifw blocklist load FILE)"))
+    for e in rs.blocklist[:a.show]:
+        print("  " + e)
+    if n > a.show:
+        print(f"  ... and {n - a.show} more")
+    return 0
+
+
 def api_call(a, method: str, path: str, body: dict | None = None):
     """Talk to a running firewall's dashboard API. Returns parsed JSON or raises SystemExit."""
     url = a.url.rstrip("/") + path
@@ -280,8 +308,14 @@ def cmd_check(a) -> int:
     if proto in ("TCP", "UDP") and a.dst_port is None:
         print("error: --dst-port is required for TCP/UDP", file=sys.stderr)
         return 1
-    action, rule = rs.evaluate(pkt)
+    peer = pkt.src_ip if pkt.direction == "IN" else pkt.dst_ip
     print(f"packet : {pkt.direction} {pkt.summary().rsplit(' len=', 1)[0]}")
+    wl = [parse_net(w) for w in rs.protection.get("whitelist") or []]
+    if rs.blocked(peer) and not any(n is None or ipaddress.ip_address(peer) in n for n in wl):
+        print(f"match  : {peer} is on the threat blocklist (checked before the rules)")
+        print(f"verdict: {c('DENY', ACTION_COLOR['DENY'] + ';1')}")
+        return 0
+    action, rule = rs.evaluate(pkt)
     if rule:
         n = rs.rules.index(rule) + 1
         print(f"match  : rule #{n} {rule.id} - {rule.describe()}")
@@ -350,12 +384,17 @@ def pick_auto_backend() -> str:
 def watch_rules_file(rs: RuleSet, path: Path, stop: threading.Event, fw: Firewall):
     """Hot reload: `python -m minifw rules add ...` in another terminal applies immediately."""
     def snap(d):
-        return json.dumps({"d": d["default_action"], "p": d.get("protection"),
+        return json.dumps({"d": d["default_action"], "p": d.get("protection"), "b": d.get("_bl"),
                            "r": [{k: v for k, v in r.items() if k not in ("hits", "resolved", "warning")}
                                  for r in d["rules"]]},
                           sort_keys=True)
     last_m = path.stat().st_mtime if path.exists() else 0
-    last_s = snap(rs.to_dict())
+    def state(r: RuleSet) -> dict:
+        d = r.to_dict()
+        d["_bl"] = hash(tuple(r.blocklist))
+        return d
+
+    last_s = snap(state(rs))
     while not stop.wait(1.0):
         try:
             m = path.stat().st_mtime
@@ -365,8 +404,8 @@ def watch_rules_file(rs: RuleSet, path: Path, stop: threading.Event, fw: Firewal
             last_m = m
         except Exception:
             continue
-        if snap(new.to_dict()) == last_s or snap(new.to_dict()) == snap(rs.to_dict()):
-            last_s = snap(rs.to_dict())
+        if snap(state(new)) == last_s or snap(state(new)) == snap(state(rs)):
+            last_s = snap(state(rs))
             continue
         with rs._lock:
             old_hits = {r.id: r.hits for r in rs.rules}
@@ -375,7 +414,8 @@ def watch_rules_file(rs: RuleSet, path: Path, stop: threading.Event, fw: Firewal
             rs.rules = new.rules
             rs.default_action = new.default_action
             rs.protection = new.protection
-        last_s = snap(rs.to_dict())
+            rs.blocklist, rs._blockset = new.blocklist, new._blockset
+        last_s = snap(state(rs))
         fw.note(f"rules reloaded from {path} ({len(rs.rules)} rules)")
 
 
@@ -589,6 +629,15 @@ def build_parser():
     p = sub.add_parser("unban", help="remove a ban (firewall must be running)"); with_url(p)
     p.add_argument("ip")
     p.set_defaults(fn=cmd_unban)
+
+    bl = sub.add_parser("blocklist", help="threat blocklist: drop all traffic to/from listed IPs")
+    blsub = bl.add_subparsers(dest="bl_cmd")
+    p = blsub.add_parser("show"); with_rules(p)
+    p = blsub.add_parser("load", help="replace the list with a file (one IP/CIDR per line)"); with_rules(p)
+    p.add_argument("file")
+    p = blsub.add_parser("clear"); with_rules(p)
+    bl.add_argument("--show", type=int, default=20, help="entries to print")
+    bl.set_defaults(fn=cmd_blocklist, bl_cmd="show", rules="rules.json")
 
     ch = sub.add_parser("check", help="dry run: which rule would match?")
     with_rules(ch)

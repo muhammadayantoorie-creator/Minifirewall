@@ -117,11 +117,78 @@ class HostTarget:
         return str(addr) in self.ips
 
 
+# ------------------------------------------------------------------ blocklist
+MAX_BLOCKLIST = 200_000
+_MIN_PREFIX = {4: 8, 6: 16}        # wider entries would block a large part of the internet
+
+
+def parse_blocklist(text) -> tuple[list[str], list[str]]:
+    """Read a threat list: one IP or CIDR per line; text after '#' or ';' is a comment.
+
+    Accepts the usual published formats, e.g. "1.2.3.0/24 ; SBL123" (Spamhaus DROP) or
+    "203.0.113.9  # seen scanning". Returns (entries, skipped lines). Duplicates are removed.
+    """
+    lines = text if isinstance(text, (list, tuple)) else str(text or "").splitlines()
+    entries, skipped, seen = [], [], set()
+    for line in lines:
+        item = re.split(r"[#;]", str(line), maxsplit=1)[0].strip()
+        if not item:
+            continue
+        item = item.split()[0].strip(",")
+        try:
+            net = ipaddress.ip_network(item, strict=False)
+        except ValueError:
+            skipped.append(item)
+            continue
+        if net.prefixlen < _MIN_PREFIX[net.version]:
+            skipped.append(item)
+            continue
+        key = str(net) if net.num_addresses > 1 else str(net.network_address)
+        if key not in seen:
+            seen.add(key)
+            entries.append(key)
+    if len(entries) > MAX_BLOCKLIST:
+        raise RuleError(f"blocklist too long: {len(entries)} entries (limit {MAX_BLOCKLIST})")
+    return entries, skipped
+
+
+class IPSet:
+    """Fast "is this address in the list?" for many IPs and networks.
+
+    Networks are grouped by prefix length; a lookup masks the address once per length
+    present (at most 33 for IPv4), so the cost does not grow with the size of the list.
+    """
+
+    def __init__(self, entries=()):
+        self._nets: dict[int, dict[int, set]] = {4: {}, 6: {}}
+        self.size = 0
+        for e in entries:
+            net = ipaddress.ip_network(e, strict=False)
+            bits = net.max_prefixlen - net.prefixlen
+            self._nets[net.version].setdefault(net.prefixlen, set()).add(
+                int(net.network_address) >> bits)
+            self.size += 1
+
+    def __len__(self) -> int:
+        return self.size
+
+    def __contains__(self, ip) -> bool:
+        if not self.size:
+            return False
+        try:
+            addr = ipaddress.ip_address(ip)
+        except ValueError:
+            return False
+        n, width = int(addr), addr.max_prefixlen
+        return any((n >> (width - plen)) in keys
+                   for plen, keys in self._nets[addr.version].items())
+
+
 DEFAULT_PROTECTION = {
     "auto_ban": False,      # ban a source automatically after a port scan or flood
     "ban_seconds": 60,      # how long an automatic ban lasts
     "rate_limit": 0,        # max new inbound connections per second per source (0 = off)
-    "whitelist": [],        # IPs / CIDRs that are never rate-limited or auto-banned
+    "whitelist": [],        # IPs / CIDRs never rate-limited, auto-banned or blocklisted
     "drop_invalid": True,   # drop TCP packets with impossible flags (NULL, XMAS, FIN, SYN+FIN)
 }
 
@@ -267,9 +334,13 @@ class RuleSet:
     """Ordered, thread-safe list of rules with a default policy."""
 
     def __init__(self, rules=None, default_action: str = "ALLOW", path: Optional[str] = None,
-                 protection: Optional[dict] = None):
+                 protection: Optional[dict] = None, blocklist=None):
         self._lock = threading.RLock()
         self.protection = validate_protection(protection)
+        self.blocklist: list[str] = []
+        self._blockset = IPSet()
+        if blocklist:
+            self.set_blocklist(blocklist, save=False)
         self.rules: list[Rule] = list(rules or [])
         self.default_action = default_action.upper()
         if self.default_action not in ACTIONS:
@@ -355,6 +426,20 @@ class RuleSet:
             self._autosave()
             return dict(self.protection)
 
+    def set_blocklist(self, entries, save: bool = True) -> dict:
+        """Replace the threat blocklist. Takes a list or the text of a list file."""
+        parsed, skipped = parse_blocklist(entries)
+        compiled = IPSet(parsed)          # built outside the lock: packets keep flowing
+        with self._lock:
+            self.blocklist, self._blockset = parsed, compiled
+            if save:
+                self._autosave()
+        return {"size": len(parsed), "skipped": skipped[:20], "skipped_count": len(skipped)}
+
+    def blocked(self, ip: str) -> bool:
+        """Is this address on the threat blocklist?"""
+        return ip in self._blockset
+
     def refresh_hosts(self, force: bool = False) -> None:
         with self._lock:
             rules = list(self.rules)
@@ -392,6 +477,7 @@ class RuleSet:
                 rules.append(d)
             return {"default_action": self.default_action,
                     "protection": dict(self.protection),
+                    "blocklist_size": len(self.blocklist),
                     "rules": rules}
 
     def save(self, path=None) -> None:
@@ -403,6 +489,9 @@ class RuleSet:
             for r in data["rules"]:
                 r.pop("resolved", None)          # runtime info, not configuration
                 r.pop("warning", None)
+            data.pop("blocklist_size", None)
+            if self.blocklist:
+                data["blocklist"] = list(self.blocklist)
             path.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
     def _autosave(self):
@@ -414,7 +503,7 @@ class RuleSet:
         known = set(Rule.__dataclass_fields__)
         rules = [Rule(**{k: v for k, v in r.items() if k in known}) for r in data.get("rules", [])]
         return cls(rules, data.get("default_action", "ALLOW"), path=path,
-                   protection=data.get("protection"))
+                   protection=data.get("protection"), blocklist=data.get("blocklist"))
 
     @classmethod
     def load(cls, path) -> "RuleSet":

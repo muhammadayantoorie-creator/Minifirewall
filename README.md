@@ -29,12 +29,14 @@ stack, so every real IPv4 and IPv6 packet (TCP, UDP, ICMP) going in or out of th
 | Port-scan detection | One source probing ≥10 different ports in 10 s raises a **PORT_SCAN alert** (and an auto-ban) |
 | Flood protection | Rate limit on **new inbound connections per second per source**; excess is dropped and raises a **FLOOD alert** |
 | Auto-ban | A source that scans or floods is blocked **completely** (both directions) for N seconds, with a live countdown and one-click Unban; **manual bans** and a **whitelist** too |
+| Threat blocklist | Load a published list of bad IPs/networks (Spamhaus DROP / FireHOL format, up to 200 000 entries): all traffic **to or from** them is dropped, so a listed scanner cannot get in and infected software cannot call home. Lookups stay fast however long the list is |
 | Website blocking by name | A rule's source/destination can be a host name (`facebook.com`), resolved to IPs via DNS |
 | Live dashboard | Packet feed, packets/sec graph, KPIs, alerts, top blocked IPs/ports, rule editor, "test a packet" dry run — http://127.0.0.1:8080 |
 | Rule analyzer | Warns when a rule can never match because an earlier rule already catches all its packets ("never used" or "redundant"), in the dashboard and in `minifw rules list` |
 | Live rule changes | Edit rules in the dashboard **or** with the CLI in another terminal — the running firewall reloads them within 1 s |
 | Logging | Every verdict written as JSON lines to `logs/firewall.jsonl`; the file rotates at 10 MB and 3 old files are kept |
 | Desktop app | `MiniFW.exe`: the dashboard in its own window with Normal traffic, Port scan, Flood attack and Reset buttons |
+| Bounded under load | The connection table is cleaned at most once a second and capped (100 000 entries); scan detection costs the same per packet however busy a source is, so a flood cannot slow the firewall down |
 | Fail-safe | Unparseable packet → allowed and noted; if MiniFW crashes, Linux bypasses the queue so the network is not cut |
 
 ## Architecture
@@ -114,11 +116,25 @@ Settings live in the `"protection"` block of the rules file (editable in the das
 |---|---|
 | `rate_limit` | max **new inbound connections/s per source IP** (TCP SYN, UDP datagram, ping request); `0` = off. Extra packets are dropped with reason *rate limit* and a **FLOOD** alert is raised |
 | `auto_ban` / `ban_seconds` | on a **PORT_SCAN** or **FLOOD**, ban the source for N seconds: **all** packets from/to it are dropped (reason *banned ... N s left*) and an **AUTO_BAN** alert appears |
-| `whitelist` | IPs/CIDRs never rate-limited or auto-banned (put your admin/LAN addresses here) |
+| `whitelist` | IPs/CIDRs never rate-limited, auto-banned or blocklisted (put your admin/LAN addresses here) |
 
 The **Banned IPs** panel shows each ban with reason, auto/manual badge and a live countdown; **Unban** removes it at once.
 Bans can also be set by hand (dashboard form or `minifw ban IP`). The dashboard port itself is never filtered, so you can always unban.
 The *Test a packet* dry run reports when an address is banned (without touching counters or bans).
+
+**Threat blocklist:** real firewalls subscribe to lists of known bad addresses. MiniFW reads the same format:
+one IP or CIDR per line, text after `#` or `;` is a comment (Spamhaus DROP, FireHOL and most published lists work as they are).
+
+```
+python -m minifw blocklist load demo/threat_list.txt   # replace the list (a running firewall reloads it)
+python -m minifw blocklist                             # show it
+python -m minifw blocklist clear
+```
+
+In the dashboard, the **Threat blocklist** panel has *Load file...*, *Save* and *Clear*. Packets to or from a listed address are
+dropped before the rules (reason *blocklisted ... (threat list)*), in both directions; the whitelist still wins.
+`demo/threat_list.txt` lists only documentation addresses, including `198.51.100.7`, the simulated outsider: load it, press
+**Normal traffic** and every service is blocked; **Reset** empties the list again.
 
 **Blocking a website by name:** a rule's source/destination may be a host name, e.g. `DENY OUT dst=facebook.com`
 (demo rule `block-site`, disabled by default). MiniFW resolves the name to IPv4 and IPv6 addresses via DNS (outside the packet path), shows them
@@ -168,12 +184,29 @@ appear under the name). `curl https://facebook.com` and the browser now fail; di
 
 ## Testing
 
-`python -m pytest -q` → **331 tests**. They cover the packet parser and checksums, port/CIDR parsing,
+`python -m pytest -q` → **362 tests**. They cover the packet parser and checksums, port/CIDR parsing,
 every rule field, first-match order, the default policy, rule editing with rollback, save/load,
-stateful TCP/UDP/ICMP tracking, port-scan alerts, logging and the WinDivert packet loop
+stateful TCP/UDP/ICMP tracking, port-scan alerts, the threat blocklist, behaviour under load, logging and the WinDivert packet loop
 (with a simulated driver). On Windows the capture filter is also checked by the real WinDivert library.
 
-`python demo/selftest.py` (Windows, as Administrator) blocks and unblocks a real local connection.
+`python demo/selftest.py` (Windows, as Administrator) blocks and unblocks a real local connection
+(all 7 checks passed on the project laptop, Windows 11).
+
+## Performance
+
+`python demo/benchmark.py` feeds a realistic traffic mix (connections opened, answered and used; 1 packet in 10 is IPv6)
+through the same code the real backends call. On the project laptop (AMD Ryzen, Python 3.14, Windows 11):
+
+| Test | Packets/s | µs per packet |
+|---|---:|---:|
+| Header parsing only | ≈ 190 000 | 5 |
+| Parse + full check, demo rules (stateful) | ≈ 43 000 | 23 |
+| Parse + full check, 100 rules, none matching (worst case) | ≈ 25 000 | 40 |
+
+That is roughly 300–500 Mbit/s with full-size 1500-byte packets: enough for a home or lab network, but far below a kernel
+firewall (iptables, pf) that never leaves the kernel. Capturing packets (WinDivert/NFQUEUE) adds its own cost, which this test does not include.
+Writing the benchmark found two slow paths that grew with traffic (connection-table cleaning and scan counting); both
+are fixed and covered by `tests/test_performance.py`, which made the full check about 5× faster under load.
 
 End-to-end, verified on Linux with real kernel filtering: blocked ports time out, allowed ports respond, a
 rule toggled in the dashboard takes effect on the next packet, the port scan is detected, and no
@@ -189,7 +222,7 @@ minifw/dashboard.py     live web dashboard (stdlib only, Server-Sent Events)
 minifw/cli.py           python -m minifw ...
 minifw/desktop.py       desktop app (window + demo buttons); desktop/ has the build script
 minifw/backends/        nfqueue.py · windivert.py · gateway.py · simulator.py
-demo/                   servers.py · traffic.py · demo_rules.json
+demo/                   servers.py · traffic.py · demo_rules.json · selftest.py · benchmark.py · threat_list.txt
 tests/                  pytest suite
 ```
 

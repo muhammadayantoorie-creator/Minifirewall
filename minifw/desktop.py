@@ -169,10 +169,11 @@ class DesktopApp:
             fw.ruleset.rules = fresh.rules
             fw.ruleset.default_action = fresh.default_action
             fw.ruleset.protection = fresh.protection
+            fw.ruleset.blocklist, fw.ruleset._blockset = fresh.blocklist, fresh._blockset
             for table in (fw._probes, fw._alerted, fw._rate, fw._flood_alerted, fw._conns, fw._answered):
                 table.clear()
-        fw.note("demo reset: original rules, no bans")
-        return {"title": "Reset", "rows": [], "text": "The original rules are back and all bans are removed."}
+        fw.note("demo reset: original rules, no bans, empty blocklist")
+        return {"title": "Reset", "rows": [], "text": "The original rules are back; all bans and the threat blocklist are removed."}
 
     # ------------------------------------------------------------ web page
     def _handler(self):

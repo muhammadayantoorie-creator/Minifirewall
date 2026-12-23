@@ -9,7 +9,7 @@ from __future__ import annotations
 import ipaddress
 import socket
 import struct
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field, fields
 from typing import Optional
 
 PROTO_NAMES = {1: "ICMP", 6: "TCP", 17: "UDP"}
@@ -48,9 +48,8 @@ class Packet:
     meta: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
-        d = asdict(self)
-        d.pop("meta", None)
-        return d
+        # Same keys as dataclasses.asdict() minus meta, but far cheaper: this runs per packet.
+        return {f: getattr(self, f) for f in _EVENT_FIELDS}
 
     def summary(self) -> str:
         if self.protocol in ("TCP", "UDP"):
@@ -69,6 +68,9 @@ class Packet:
 
     def reverse_flow_key(self) -> tuple:
         return (self.protocol, self.dst_ip, self.dst_port, self.src_ip, self.src_port)
+
+
+_EVENT_FIELDS = tuple(f.name for f in fields(Packet) if f.name != "meta")
 
 
 class PacketParseError(ValueError):

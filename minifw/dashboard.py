@@ -6,7 +6,8 @@
 HTTP API (JSON): GET /api/state, /api/events, /api/stream (SSE), /api/rules;
 POST /api/rules, PATCH|DELETE /api/rules/<id>, POST /api/rules/<id>/move,
 POST /api/default, POST /api/check (dry run, no counters touched);
-GET|POST /api/bans, DELETE /api/bans/<ip>; GET|PATCH /api/protection.
+GET|POST /api/bans, DELETE /api/bans/<ip>; GET|PATCH /api/protection;
+GET|POST|DELETE /api/blocklist (threat list: POST {"text": "..."} replaces it).
 """
 from __future__ import annotations
 
@@ -85,9 +86,9 @@ def _make_handler(fw):
         def _err(self, code, msg):
             self._send(code, {"error": str(msg)})
 
-        def _body(self) -> dict:
+        def _body(self, limit: int = 65536) -> dict:
             n = int(self.headers.get("Content-Length") or 0)
-            if n > 65536:
+            if n > limit:
                 raise RuleError("request body too large")
             if n == 0:
                 return {}
@@ -165,6 +166,10 @@ def _make_handler(fw):
                 return self._send(200, rs.to_dict())
             if u.path == "/api/bans":
                 return self._send(200, fw.list_bans())
+            if u.path == "/api/blocklist":
+                with rs._lock:
+                    entries = list(rs.blocklist)
+                return self._send(200, {"size": len(entries), "entries": entries})
             if u.path == "/api/protection":
                 return self._send(200, dict(fw.protection))
             if u.path == "/api/stream":
@@ -188,6 +193,15 @@ def _make_handler(fw):
                 rs.set_default(a)
                 fw.note(f"Default policy set to {a}")
                 return self._send(200, {"default_action": rs.default_action})
+            if path == "/api/blocklist":
+                b = self._body(limit=8 * 1024 * 1024)
+                text = b.get("text", b.get("entries", ""))
+                if not isinstance(text, (str, list)):
+                    raise RuleError("text must be the list as a string")
+                res = rs.set_blocklist(text)
+                fw.note(f"Threat blocklist loaded: {res['size']} entries"
+                        + (f", {res['skipped_count']} lines skipped" if res["skipped_count"] else ""))
+                return self._send(200, res)
             if path == "/api/check":
                 return self._send(200, self._check(self._body()))
             if path == "/api/bans":
@@ -243,6 +257,10 @@ def _make_handler(fw):
             self._send(200, rule.to_dict())
 
         def _delete(self):
+            if urlparse(self.path).path == "/api/blocklist":
+                rs.set_blocklist([])
+                fw.note("Threat blocklist cleared")
+                return self._send(200, {"size": 0})
             mb = _BAN_PATH.match(urlparse(self.path).path)
             if mb:
                 ip = unquote(mb.group(1))
@@ -300,6 +318,10 @@ def _make_handler(fw):
                 return {"action": "DENY", "rule_id": None, "position": None, "rule": None,
                         "banned": hit, "stateful_note": fw.stateful,
                         "reason": f"banned {peer} ({hit['reason']}, {left:.0f}s left)"}
+            if rs.blocked(peer) and not fw._whitelisted(peer):
+                return {"action": "DENY", "rule_id": None, "position": None, "rule": None,
+                        "banned": None, "blocklisted": peer, "stateful_note": fw.stateful,
+                        "reason": f"blocklisted {peer} (threat list): dropped before the rules"}
             with rs._lock:  # read-only walk: no hit counters, no stats
                 for idx, r in enumerate(rs.rules):
                     if r.matches(pkt):
@@ -528,6 +550,9 @@ tr.meta.al.k-AUTO_BAN td{color:#ffb0a3;background:#4a1c17}
 .pf label.w{grid-column:1/-1}
 .pf input[type=text],.pf input[type=number]{font-family:var(--mono);font-size:12px;color:var(--tx);font-weight:400}
 .pf .tg{flex-direction:row;align-items:center;gap:10px;text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--tx);font-weight:600}
+.pf textarea{background:#061c1a;border:1px solid var(--bd);border-radius:7px;padding:6px 9px;outline:0;resize:vertical;font:400 12px var(--mono);color:var(--tx);text-transform:none;letter-spacing:0;min-height:70px}
+.pf textarea:focus{border-color:var(--acc);box-shadow:0 0 0 2px #86d3f722}
+.pf .blb{grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .pf small{color:var(--dim);font-weight:400;text-transform:none;letter-spacing:0}
 .res{font:10.5px var(--mono);color:var(--dim);margin-top:1px;white-space:normal;max-width:240px}
 .res.un{color:#ffb877;cursor:help}
@@ -572,9 +597,15 @@ tr.meta.al.k-AUTO_BAN td{color:#ffb0a3;background:#4a1c17}
       <label>Auto-ban length (s)<input type="number" name="ban_seconds" min="1" max="86400"></label>
       <label title="new inbound connections per second per source IP">Rate limit / s (0 = off)<input type="number" name="rate_limit" min="0"></label>
       <label class="tg w"><span class="sw"><input type="checkbox" name="drop_invalid" aria-label="Drop invalid packets"><span></span></span>Drop invalid packets (NULL, XMAS and FIN scans)</label>
-      <label class="w" title="never rate-limited or auto-banned">Whitelist (IPs / CIDRs, comma separated)<input type="text" name="whitelist" placeholder="e.g. 192.168.1.5, 10.0.0.0/24" autocomplete="off"></label>
+      <label class="w" title="never rate-limited, auto-banned or blocklisted">Whitelist (IPs / CIDRs, comma separated)<input type="text" name="whitelist" placeholder="e.g. 192.168.1.5, 10.0.0.0/24" autocomplete="off"></label>
       <button class="btn pri" type="submit" style="grid-column:1/-1">Save protection settings</button></form>
      <div class="err" id="proterr"></div></div></section>
+   <section class="card"><h2>Threat blocklist <span class="r" id="blsum" style="color:var(--dim)"></span></h2><div class="pad">
+     <form class="pf" id="blf">
+      <label class="w" title="traffic to or from these addresses is dropped in both directions">IPs / networks, one per line (text after # or ; is a comment)<textarea name="text" rows="4" spellcheck="false" placeholder="203.0.113.0/24 ; known scanner network&#10;198.51.100.66  # malware server"></textarea></label>
+      <div class="w blb"><button class="btn" type="button" id="blfile">Load file...</button><input type="file" id="blinput" accept=".txt,.csv,.list,.netset,text/plain" hidden aria-label="Blocklist file">
+       <button class="btn" type="button" id="blclear">Clear list</button><button class="btn pri" type="submit">Save blocklist</button></div></form>
+     <div class="err" id="blerr"></div></div></section>
   </div>
   <div class="col">
    <section class="card"><h2>Alerts <span class="r" id="alcount" style="color:var(--warn)"></span></h2>
@@ -740,7 +771,7 @@ function renderState(){
     (x.ports&&x.ports.length?'<small>ports: '+esc(x.ports.slice(0,12).join(', '))+(x.ports.length>12?' ...':'')+'</small>':'')+'</div>'}).join(''):'<div class="empty">No alerts. All quiet.</div>';
   seenAlerts=fresh.size?fresh:seenAlerts;
   renderRules(state.ruleset.rules);
-  renderBans(state.bans||[]);renderProt(state.protection||{});
+  renderBans(state.bans||[]);renderProt(state.protection||{});renderBl(state.ruleset.blocklist_size||0);
 }
 /* ---------- bans & protection ---------- */
 let banBase=0,banAt=0;
@@ -782,6 +813,24 @@ async function saveProt(){const f=$('#protf');$('#proterr').textContent='';
   try{await api('PATCH','/api/protection',{auto_ban:f.auto_ban.checked,drop_invalid:f.drop_invalid.checked,ban_seconds:Number(f.ban_seconds.value),rate_limit:Number(f.rate_limit.value),whitelist:f.whitelist.value});
     protDirty=false;toast('\u2714 protection settings saved');await poll()}
   catch(e){$('#proterr').textContent='\u2716 '+e.message}}
+/* ---------- threat blocklist ---------- */
+let blDirty=false,blSize=-1;
+async function loadBlocklist(){if(blDirty)return;try{const r=await api('GET','/api/blocklist');const f=$('#blf');
+  f.text.value=r.size>5000?'':r.entries.join('\n');
+  f.text.placeholder=r.size>5000?r.size.toLocaleString('en-US')+' entries loaded (too many to show). Paste or load a file to replace them.':f.text.placeholder}catch(e){}}
+function renderBl(n){$('#blsum').textContent=n?fmtN(n)+' entries':'empty';if(n!==blSize){blSize=n;loadBlocklist()}}
+$('#blf').oninput=()=>{blDirty=true};
+async function saveBl(text){$('#blerr').textContent='';
+  try{const r=await api('POST','/api/blocklist',{text});blDirty=false;blSize=-1;
+    toast('\u2714 blocklist saved: '+fmtN(r.size)+' entries'+(r.skipped_count?' ('+r.skipped_count+' lines skipped: '+r.skipped.slice(0,3).join(', ')+')':''));await poll()}
+  catch(e){$('#blerr').textContent='\u2716 '+e.message}}
+$('#blf').onsubmit=ev=>{ev.preventDefault();saveBl($('#blf').text.value)};
+$('#blfile').onclick=()=>$('#blinput').click();
+$('#blinput').onchange=async ev=>{const f=ev.target.files[0];ev.target.value='';if(!f)return;
+  if(f.size>8*1024*1024){$('#blerr').textContent='\u2716 file is larger than 8 MB';return}
+  saveBl(await f.text())};
+$('#blclear').onclick=async()=>{if(!confirm('Remove every entry from the threat blocklist?'))return;$('#blerr').textContent='';
+  try{await api('DELETE','/api/blocklist');blDirty=false;blSize=-1;toast('\u2714 blocklist cleared');await poll()}catch(e){$('#blerr').textContent='\u2716 '+e.message}};
 function bars(sel,list){const el=$(sel);if(!list||!list.length){el.innerHTML='<div style="color:var(--dim)">nothing blocked yet</div>';return}
   const mx=Math.max(...list.map(x=>x[1]));
   el.innerHTML=list.map(([k,v])=>'<div class="bar"><span title="'+esc(k)+'">'+esc(k)+'</span><div><i style="width:'+(v/mx*100)+'%"></i></div><span>'+fmtN(v)+'</span></div>').join('')}

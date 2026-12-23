@@ -1,0 +1,14 @@
+# MiniFW demo threat list
+# Format used by published blocklists (e.g. Spamhaus DROP, FireHOL):
+# one IP or network per line; text after "#" or ";" is a comment.
+# All addresses are reserved documentation ranges (RFC 5737 / RFC 3849),
+# so loading this list never blocks a real site.
+#
+# Load it:   python -m minifw blocklist load demo/threat_list.txt
+#    or:     dashboard -> Threat blocklist -> Load file...
+
+198.51.100.0/24   ; demo "outside" network: scanners and brute-force sources
+203.0.113.66      ; malware command-and-control server
+203.0.113.128/25  ; botnet range
+192.0.2.13        # phishing host
+2001:db8:bad::/48 ; IPv6 botnet range
