@@ -3,6 +3,9 @@
 **CS270 Computer Networks · NUTECH · Project #16 (CN Project Selection B)**
 Muhammad Ayan · Waqar Ahmed
 
+**Project website: https://muhammadayantoorie-creator.github.io/Minifirewall/**
+(live demo in the browser, rule tester, test results, [report (PDF)](web/MiniFW_Report.pdf) and [slides (PDF)](web/MiniFW_Slides.pdf))
+
 > *Create rules to allow or block network traffic based on IP addresses and ports.*
 > Concepts: packet filtering, ports, protocols.
 
